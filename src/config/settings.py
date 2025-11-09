@@ -3,7 +3,7 @@
 import os
 import sys
 from typing import Optional
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 from loguru import logger
 
@@ -42,11 +42,16 @@ class Settings(BaseSettings):
     # White list Configuration
     sources_config_path: str = "src/config/sources.json"
     
-    model_config = {
-        "env_file": ".env",
-        "env_file_encoding": "utf-8",
-        "case_sensitive": False
-    }
+    # Database Configuration (optional, for MindSpider compatibility)
+    db_dialect: Optional[str] = None
+    sqlite_db_path: Optional[str] = None
+    
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore"  # Ignore extra fields from environment
+    )
 
 
 @lru_cache()

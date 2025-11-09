@@ -1,0 +1,98 @@
+{
+  "tier1_official": {
+    "name": "官方源",
+    "score": 1.0,
+    "description": "政府机构、国际组织官方网站",
+    "domains": [
+      "sec.gov",
+      "fda.gov",
+      "cdc.gov",
+      "nih.gov",
+      "treasury.gov",
+      "gov.cn",
+      "gov.uk",
+      "gov.au",
+      "gov.ca",
+      "europa.eu",
+      "who.int",
+      "un.org",
+      "imf.org",
+      "worldbank.org",
+      "wto.org",
+      "oecd.org",
+      "whitehouse.gov",
+      "state.gov",
+      "nasa.gov",
+      "noaa.gov"
+    ]
+  },
+  "tier2_wire": {
+    "name": "通讯社",
+    "score": 0.95,
+    "description": "国际知名通讯社",
+    "domains": [
+      "reuters.com",
+      "apnews.com",
+      "afp.com",
+      "bloomberg.com",
+      "xinhuanet.com",
+      "news.cn",
+      "chinadaily.com.cn"
+    ]
+  },
+  "tier3_major": {
+    "name": "主流媒体",
+    "score": 0.85,
+    "description": "国际和国内主流新闻媒体",
+    "domains": [
+      "bbc.com",
+      "bbc.co.uk",
+      "cnn.com",
+      "nytimes.com",
+      "washingtonpost.com",
+      "wsj.com",
+      "ft.com",
+      "theguardian.com",
+      "economist.com",
+      "time.com",
+      "npr.org",
+      "pbs.org",
+      "aljazeera.com",
+      "dw.com",
+      "france24.com",
+      "people.com.cn",
+      "cctv.com",
+      "gmw.cn",
+      "cnr.cn",
+      "ce.cn",
+      "chinanews.com.cn"
+    ]
+  },
+  "tier4_specialized": {
+    "name": "专业媒体/学术",
+    "score": 0.75,
+    "description": "专业领域媒体、学术期刊、财经媒体",
+    "domains": [
+      "nature.com",
+      "science.org",
+      "thelancet.com",
+      "nejm.org",
+      "cell.com",
+      "plos.org",
+      "arxiv.org",
+      "caixin.com",
+      "caijing.com.cn",
+      "thepaper.cn",
+      "yicai.com",
+      "cnbc.com",
+      "marketwatch.com",
+      "forbes.com",
+      "fortune.com",
+      "techcrunch.com",
+      "wired.com",
+      "theverge.com",
+      "arstechnica.com"
+    ]
+  }
+}
+

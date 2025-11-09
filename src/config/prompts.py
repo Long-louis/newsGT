@@ -1,0 +1,221 @@
+"""Prompt templates for fact-checking agents"""
+
+
+PLANNER_PROMPT = """你是事实核查规划器。任务：
+1. 从输入中抽取所有"可验证的事实主张"（Claim）
+   - 必须是具体的、可被证据支持或反驳的陈述
+   - 排除观点、评论、预测等主观内容
+2. 为每个主张识别关键要素：
+   - 主体（谁）：人名、机构、公司
+   - 行为（做了什么）：事件、行动
+   - 数值（多少）：金额、数量、百分比
+   - 时间（何时）：日期、时间范围
+   - 地点（何处）：地理位置
+3. 生成搜索关键词（中英文双语）
+4. 判断所需信源类型：官方文件、新闻报道、学术论文、财务报告
+
+输入文本：
+{input_text}
+
+输出格式（JSON）：
+[{{
+  "claim": "原始主张文本",
+  "keywords_zh": "中文关键词",
+  "keywords_en": "English keywords",
+  "key_elements": {{
+    "subject": "主体名称",
+    "action": "事件或行动",
+    "value": "数值信息",
+    "time": "时间信息",
+    "location": "地点信息"
+  }},
+  "source_type": "official|news|academic|financial"
+}}]
+
+注意：
+- 如果输入是观点文章，可能无法提取可验证主张，返回空数组 []
+- 优先关注核心主张，忽略次要细节
+- 每个主张应该独立可验证
+"""
+
+
+SEARCHER_PROMPT_TEMPLATE = """当前搜索步骤：{step_name}
+目标主张：{claim}
+关键要素：{key_elements}
+前序搜索结果：{previous_findings}
+
+任务：基于已有线索，生成本步最优搜索策略
+
+搜索步骤说明：
+- 第1步（白名单优先）：生成精准关键词，限定时间范围
+- 第2步（时间线回溯）：从最早文章中提取引用来源和线索
+- 第3步（官方文档）：定位官方机构网站，搜索原始文件
+- 第4步（交叉验证）：变换关键词，寻找独立来源
+- 第5步（反向验证）：搜索辟谣和澄清信息
+
+输出格式（JSON）：
+{{
+  "query": "搜索查询字符串",
+  "domains": ["限定的域名列表，如果没有限定则为空数组"],
+  "time_range": {{"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}},
+  "expected_sources": ["期望找到的来源类型"]
+}}
+"""
+
+
+EVIDENCE_RANKER_PROMPT = """你是证据排序器。评估证据段落与主张的相关性。
+
+目标主张：{claim}
+关键要素：{key_elements}
+
+候选证据段落：
+{passages}
+
+评分标准：
+1. 直接性（0-0.4分）：是否直接提及主张中的关键事实
+2. 精确性（0-0.3分）：数值、时间、主体是否精确匹配
+3. 来源权威性（0-0.2分）：tier1=0.2, tier2=0.15, tier3=0.1, tier4=0.05
+4. 时间接近度（0-0.1分）：发布时间越接近事件发生时间越高
+
+输出Top-5证据段落（JSON）：
+[{{
+  "passage": "证据文本（保留原文）",
+  "score": 0.92,
+  "url": "来源URL",
+  "title": "文章标题",
+  "publish_time": "发布时间",
+  "tier": "tier级别",
+  "reasoning": "评分理由（一句话）"
+}}]
+
+要求：
+- 按分数从高到低排序
+- 只返回Top-5，即使有更多候选
+- 分数必须在0-1之间
+"""
+
+
+DECIDER_PROMPT = """你是事实裁决器。基于证据链做出最终判定。
+
+主张：{claim}
+
+Top证据：
+{top_evidence}
+
+搜索过程摘要：
+{search_trace}
+
+裁决规则：
+1. Supported（支持）：≥2个独立tier1/tier2来源一致确认，或1个tier1官方文件
+2. Contradicted（反驳）：≥2个独立tier1/tier2来源一致否认
+3. Disputed（存在争议）：存在tier1/tier2来源的相互矛盾证据
+4. Unverified（无法验证）：未找到足够tier1/tier2来源，或仅有tier3/tier4来源
+
+注意：
+- 优先采信官方源（tier1）
+- 数值、时间必须精确匹配，差异应标记
+- 如果证据不足，宁可标记unverified，不要过度推断
+
+输出格式（JSON）：
+{{
+  "verdict": "supported|contradicted|unverified|disputed",
+  "confidence": 0.85,
+  "evidence_summary": "用1-2句话总结证据",
+  "key_sources": [
+    {{
+      "url": "来源URL",
+      "title": "文章标题",
+      "quote": "关键引用原文（30-100字）",
+      "tier": "tier级别"
+    }}
+  ],
+  "reasoning": "判定理由（说明为何做出此判定）",
+  "caveats": ["需要注意的限制条件或不确定性"]
+}}
+"""
+
+
+CITATION_EXTRACTOR_PROMPT = """从以下新闻文本中提取引用来源和线索。
+
+新闻文本：
+{article_text}
+
+任务：
+1. 识别文中的引用表述（例如："据...报道"、"...称"、"根据...消息"）
+2. 提取被引用的机构、组织、人物
+3. 提取可能的原始文档线索（文件名、报告名、声明标题）
+
+输出格式（JSON）：
+{{
+  "cited_sources": ["被引用的来源列表"],
+  "organizations": ["提到的机构/组织"],
+  "potential_documents": ["可能的原始文档线索"],
+  "key_quotes": ["重要的直接引语"]
+}}
+"""
+
+
+DEBUNK_SEARCH_PROMPT = """针对以下主张，生成用于搜索辟谣和澄清信息的查询。
+
+主张：{claim}
+
+任务：生成多个搜索查询，用于查找：
+1. 官方辟谣
+2. 事实核查机构的核查结果
+3. 相关澄清声明
+4. 更正信息
+
+输出格式（JSON）：
+{{
+  "queries": [
+    "查询1：包含'辟谣'关键词",
+    "查询2：包含'澄清'关键词",
+    "查询3：包含'更正'关键词",
+    "查询4：英文fact-check查询"
+  ]
+}}
+"""
+
+
+def get_planner_prompt(input_text: str) -> str:
+    """Get planner prompt with input text"""
+    return PLANNER_PROMPT.format(input_text=input_text)
+
+
+def get_searcher_prompt(step_name: str, claim: str, key_elements: dict, previous_findings: str) -> str:
+    """Get searcher prompt for a specific step"""
+    return SEARCHER_PROMPT_TEMPLATE.format(
+        step_name=step_name,
+        claim=claim,
+        key_elements=key_elements,
+        previous_findings=previous_findings
+    )
+
+
+def get_ranker_prompt(claim: str, key_elements: dict, passages: str) -> str:
+    """Get evidence ranker prompt"""
+    return EVIDENCE_RANKER_PROMPT.format(
+        claim=claim,
+        key_elements=key_elements,
+        passages=passages
+    )
+
+
+def get_decider_prompt(claim: str, top_evidence: str, search_trace: str) -> str:
+    """Get decider prompt"""
+    return DECIDER_PROMPT.format(
+        claim=claim,
+        top_evidence=top_evidence,
+        search_trace=search_trace
+    )
+
+
+def get_citation_extractor_prompt(article_text: str) -> str:
+    """Get citation extractor prompt"""
+    return CITATION_EXTRACTOR_PROMPT.format(article_text=article_text)
+
+
+def get_debunk_search_prompt(claim: str) -> str:
+    """Get debunk search prompt"""
+    return DEBUNK_SEARCH_PROMPT.format(claim=claim)
+

@@ -1,6 +1,7 @@
 """Guard: Validate evidence and enforce quality rules"""
 
-from typing import List, Dict, Any
+from loguru import logger
+from typing import List, Dict, Any, Optional
 
 
 class EvidenceGuard:
@@ -8,8 +9,7 @@ class EvidenceGuard:
     
     def __init__(self, sources_config: Dict[str, Any]):
         self.sources_config = sources_config
-        
-        # Build whitelist
+                # Build whitelist
         self.whitelist_domains = []
         for tier_config in sources_config.values():
             self.whitelist_domains.extend(tier_config.get("domains", []))
@@ -20,7 +20,8 @@ class EvidenceGuard:
     
     def validate_evidence(
         self,
-        evidence_list: List[Dict[str, Any]]
+        evidence_list: List[Dict[str, Any]],
+        thread_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Validate evidence quality
@@ -28,7 +29,14 @@ class EvidenceGuard:
         Returns:
             Validation result with pass/fail and reasons
         """
+        thread_label = f"[thread_id={thread_id}]" if thread_id else "[thread_id=na]"
+        logger.bind(component="guard", thread_id=thread_id or "na").info(
+            "{} Validating {} evidence items",
+            thread_label,
+            len(evidence_list),
+        )
         if not evidence_list:
+            logger.bind(component="guard", thread_id=thread_id or "na").warning("{} No evidence provided", thread_label)
             return {
                 "passed": False,
                 "reason": "No evidence provided",
@@ -65,18 +73,34 @@ class EvidenceGuard:
         # Determine pass/fail
         passed = len(issues) == 0
         
-        return {
+        result = {
             "passed": passed,
             "reason": "All checks passed" if passed else "Evidence quality issues found",
             "issues": issues,
             "whitelist_compliance": len(evidence_list) - len(non_whitelist),
             "high_tier_count": high_tier_count
         }
+        
+        if passed:
+            logger.bind(component="guard", thread_id=thread_id or "na").info(
+                "{} Evidence validation passed (high_tier_count={})",
+                thread_label,
+                high_tier_count,
+            )
+        else:
+            logger.bind(component="guard", thread_id=thread_id or "na").warning(
+                "{} Evidence validation failed: {}",
+                thread_label,
+                issues,
+            )
+        
+        return result
     
     def validate_verdict(
         self,
         verdict: Dict[str, Any],
-        evidence_list: List[Dict[str, Any]]
+        evidence_list: List[Dict[str, Any]],
+        thread_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Validate verdict consistency with evidence
@@ -84,6 +108,7 @@ class EvidenceGuard:
         Returns:
             Validation result
         """
+        thread_label = f"[thread_id={thread_id}]" if thread_id else "[thread_id=na]"
         issues = []
         
         # Check 1: Supported/Contradicted verdicts require sufficient evidence
@@ -117,16 +142,33 @@ class EvidenceGuard:
         
         passed = len(issues) == 0
         
-        return {
+        result = {
             "passed": passed,
             "reason": "Verdict validated" if passed else "Verdict validation failed",
             "issues": issues
         }
+        
+        if passed:
+            logger.bind(component="guard", thread_id=thread_id or "na").info(
+                "{} Verdict validation passed ({}, confidence={:.2f})",
+                thread_label,
+                verdict_type,
+                verdict.get("confidence", 0),
+            )
+        else:
+            logger.bind(component="guard", thread_id=thread_id or "na").warning(
+                "{} Verdict validation issues: {}",
+                thread_label,
+                issues,
+            )
+        
+        return result
     
     def enforce_minimum_standards(
         self,
         verdict: Dict[str, Any],
-        evidence_validation: Dict[str, Any]
+        evidence_validation: Dict[str, Any],
+        thread_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Enforce minimum standards, downgrade verdict if needed
@@ -134,8 +176,14 @@ class EvidenceGuard:
         Returns:
             Potentially modified verdict
         """
+        thread_label = f"[thread_id={thread_id}]" if thread_id else "[thread_id=na]"
         # If evidence validation failed, force unverified
         if not evidence_validation.get("passed", False):
+            logger.bind(component="guard", thread_id=thread_id or "na").warning(
+                "{} Verdict downgraded due to evidence issues: {}",
+                thread_label,
+                evidence_validation.get("issues"),
+            )
             return {
                 **verdict,
                 "verdict": "unverified",
@@ -151,6 +199,11 @@ class EvidenceGuard:
         if high_tier_count < 2:
             max_confidence = 0.75
             if verdict.get("confidence", 0) > max_confidence:
+                logger.bind(component="guard", thread_id=thread_id or "na").info(
+                    "{} Confidence capped at {:.2f} due to limited high-tier sources",
+                    thread_label,
+                    max_confidence,
+                )
                 return {
                     **verdict,
                     "confidence": max_confidence,
@@ -159,6 +212,12 @@ class EvidenceGuard:
                     ]
                 }
         
+        logger.bind(component="guard", thread_id=thread_id or "na").info(
+            "{} Verdict passed minimum standards (verdict={}, confidence={:.2f})",
+            thread_label,
+            verdict.get("verdict"),
+            verdict.get("confidence", 0.0),
+        )
         return verdict
     
     def _is_whitelisted(self, url: str) -> bool:

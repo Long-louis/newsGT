@@ -1,5 +1,7 @@
 """Exa AI search tool for LangChain"""
 
+import json
+from loguru import logger
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from pydantic import BaseModel, Field, PrivateAttr
@@ -60,6 +62,13 @@ class ExaSearchTool(BaseTool):
         end_published_date: Optional[str] = None,
     ) -> str:
         """Execute the search"""
+        logger.bind(component="exa_search").info(
+            "Executing Exa search query='{}' num_results={} include_domains={} exclude_domains={}",
+            query,
+            num_results,
+            include_domains,
+            exclude_domains,
+        )
         try:
             search_params = {
                 "query": query,
@@ -80,6 +89,11 @@ class ExaSearchTool(BaseTool):
             
             # Execute search
             response = self._client.search_and_contents(**search_params)
+            result_count = len(getattr(response, "results", []))
+            logger.bind(component="exa_search").info(
+                "Exa search completed: {} results",
+                result_count,
+            )
             
             # Format results
             results = []
@@ -93,9 +107,15 @@ class ExaSearchTool(BaseTool):
                 }
                 results.append(result_dict)
             
+            logger.bind(component="exa_search").debug(
+                "Exa search detailed results: {}",
+                json.dumps(results, ensure_ascii=False)[:4000]
+            )
+            
             return self._format_results(results)
             
         except Exception as e:
+            logger.bind(component="exa_search").error("Error during Exa search: {}", e)
             return f"Error during Exa search: {str(e)}"
     
     async def _arun(self, *args, **kwargs) -> str:
@@ -141,6 +161,12 @@ class ExaFindSimilarTool(BaseTool):
         include_domains: Optional[List[str]] = None,
     ) -> str:
         """Find similar content"""
+        logger.bind(component="exa_search").info(
+            "Executing Exa find_similar url='{}' num_results={} include_domains={}",
+            url,
+            num_results,
+            include_domains,
+        )
         try:
             search_params = {
                 "url": url,
@@ -151,6 +177,11 @@ class ExaFindSimilarTool(BaseTool):
                 search_params["include_domains"] = include_domains
             
             response = self._client.find_similar_and_contents(**search_params)
+            result_count = len(getattr(response, "results", []))
+            logger.bind(component="exa_search").info(
+                "Exa find_similar completed: {} results",
+                result_count,
+            )
             
             results = []
             for result in response.results:
@@ -162,9 +193,15 @@ class ExaFindSimilarTool(BaseTool):
                 }
                 results.append(result_dict)
             
+            logger.bind(component="exa_search").debug(
+                "Exa find_similar detailed results: {}",
+                json.dumps(results, ensure_ascii=False)[:4000]
+            )
+            
             return self._format_results(results)
             
         except Exception as e:
+            logger.bind(component="exa_search").error("Error finding similar content: {}", e)
             return f"Error finding similar content: {str(e)}"
     
     async def _arun(self, *args, **kwargs) -> str:

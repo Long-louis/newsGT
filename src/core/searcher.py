@@ -128,19 +128,19 @@ class EnhancedSearcher:
     ) -> List[Dict[str, Any]]:
         """Step 1: Search with whitelist domain filtering"""
         
-        # Build search query from key elements
-        query_parts = []
-        if key_elements.get("subject"):
-            query_parts.append(key_elements["subject"])
-        if key_elements.get("action"):
-            query_parts.append(key_elements["action"])
-        if key_elements.get("value"):
-            query_parts.append(key_elements["value"])
+        # Use claim sentence directly (already extracted as concise, verifiable sentence)
+        # Exa supports natural language queries, so we can use the full claim
+        query = claim
         
-        query = " ".join(query_parts) if query_parts else claim
+        # Determine time range - prioritize event_time, fallback to claim_time
+        event_time = key_elements.get("event_time", "")
+        claim_time = key_elements.get("claim_time", "")
+        # Support legacy format with single "time" field
+        legacy_time = key_elements.get("time", "")
         
-        # Determine time range
-        time_range = self._extract_time_range(key_elements.get("time", ""))
+        # Use event_time if available, otherwise claim_time, otherwise legacy time
+        time_str = event_time or claim_time or legacy_time
+        time_range = self._extract_time_range(time_str)
         
         # Search with whitelist
         try:
@@ -204,8 +204,9 @@ class EnhancedSearcher:
                     # Search for cited sources
                     for org in citations.get("organizations", [])[:3]:
                         # Search in tier1 domains for original statements
+                        # Use natural language query combining organization and claim
                         org_results = self.exa_tool._run(
-                            query=f"{org} {claim[:50]}",
+                            query=f"{org} {claim}",
                             num_results=5,
                             include_domains=self.tier1_domains
                         )
@@ -235,10 +236,9 @@ class EnhancedSearcher:
     ) -> List[Dict[str, Any]]:
         """Step 3: Search official documents and government sites"""
         
-        subject = key_elements.get("subject", "")
-        
-        # Search in tier1 official domains only
-        query = f"{subject} {key_elements.get('action', '')} official statement"
+        # Use natural language query for official documents
+        # Combine claim with "official statement" to target official sources
+        query = f"{claim} official statement"
         
         try:
             result_text = self.exa_tool._run(
@@ -266,25 +266,28 @@ class EnhancedSearcher:
         claim: str,
         key_elements: Dict[str, str]
     ) -> List[Dict[str, Any]]:
-        """Step 4: Cross-validation with keyword variations"""
+        """Step 4: Cross-validation with query variations"""
         
-        # Generate keyword variations
+        # Generate natural language query variations for cross-validation
         variations = []
         
-        # Add English keywords if available
-        # (In production, could use translation API)
+        # Primary variation: use the claim directly
+        variations.append(claim)
         
-        # Add synonym variations
-        if key_elements.get("value"):
-            # Search with specific numbers/values
+        # Secondary variation: subject + value (if available)
+        # This helps find sources that mention the key numbers/values
+        if key_elements.get("subject") and key_elements.get("value"):
             variations.append(f"{key_elements['subject']} {key_elements['value']}")
         
-        # Add time-specific query
-        if key_elements.get("time"):
-            variations.append(f"{key_elements['subject']} {key_elements['time']}")
+        # Tertiary variation: subject + time (if available)
+        # This helps find sources from the relevant time period
+        event_time = key_elements.get("event_time", "")
+        claim_time = key_elements.get("claim_time", "")
+        legacy_time = key_elements.get("time", "")
+        time_str = event_time or claim_time or legacy_time
         
-        if not variations:
-            variations = [claim]
+        if key_elements.get("subject") and time_str:
+            variations.append(f"{key_elements['subject']} {time_str}")
         
         all_evidence = []
         for variant_query in variations[:2]:  # Limit to 2 variations

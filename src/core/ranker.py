@@ -1,6 +1,7 @@
 """Ranker: Score and rank evidence relevance"""
 
 import json
+from loguru import logger
 from typing import List, Dict, Any, Optional
 from langchain_openai import AzureChatOpenAI
 
@@ -13,8 +14,7 @@ class EvidenceRanker:
     def __init__(self, llm: AzureChatOpenAI, sources_config: Dict[str, Any]):
         self.llm = llm
         self.sources_config = sources_config
-        
-        # Build domain to tier mapping
+                # Build domain to tier mapping
         self.domain_to_tier = {}
         for tier_name, tier_config in sources_config.items():
             for domain in tier_config.get("domains", []):
@@ -42,6 +42,10 @@ class EvidenceRanker:
             Top-ranked evidence items with scores
         """
         if not evidence_list:
+            logger.bind(component="ranker", thread_id=thread_id or "na").info(
+                "[thread_id={}] No evidence to rank",
+                thread_id or "na",
+            )
             return []
         
         # Add tier information to each evidence item
@@ -51,13 +55,33 @@ class EvidenceRanker:
         
         # Format evidence for LLM
         passages_text = self._format_evidence_for_llm(evidence_list)
+        logger.bind(component="ranker", thread_id=thread_id or "na").info(
+            "[thread_id={}] Ranking {} evidence items",
+            thread_id or "na",
+            len(evidence_list),
+        )
+        logger.bind(component="ranker", thread_id=thread_id or "na").debug(
+            "[thread_id={}] Ranker formatted passages: {}",
+            thread_id or "na",
+            passages_text[:4000],
+        )
         
         # Get LLM ranking
         prompt = get_ranker_prompt(claim, key_elements, passages_text)
+        logger.bind(component="ranker", thread_id=thread_id or "na").debug(
+            "[thread_id={}] Ranker prompt: {}",
+            thread_id or "na",
+            prompt[:4000],
+        )
         
         try:
             llm = self.llm.with_config(metadata={"thread_id": thread_id}) if thread_id else self.llm
             response = llm.invoke(prompt)
+            logger.bind(component="ranker", thread_id=thread_id or "na").debug(
+                "[thread_id={}] Ranker raw response: {}",
+                thread_id or "na",
+                getattr(response, "content", "")[:4000],
+            )
             
             # Parse JSON response
             content = response.content.strip()
@@ -69,14 +93,32 @@ class EvidenceRanker:
             
             if not isinstance(ranked_evidence, list):
                 # Fallback to rule-based ranking
+                logger.bind(component="ranker", thread_id=thread_id or "na").warning(
+                    "[thread_id={}] LLM returned non-list ranking, falling back to rule-based",
+                    thread_id or "na",
+                )
                 return self._rule_based_ranking(claim, key_elements, evidence_list)
             
             # Validate and return top 5
             valid_ranked = [e for e in ranked_evidence if self._validate_ranked_evidence(e)]
+            logger.bind(component="ranker", thread_id=thread_id or "na").info(
+                "[thread_id={}] LLM ranking produced {} valid items",
+                thread_id or "na",
+                len(valid_ranked),
+            )
+            logger.bind(component="ranker", thread_id=thread_id or "na").debug(
+                "[thread_id={}] Ranker structured results: {}",
+                thread_id or "na",
+                valid_ranked,
+            )
             return valid_ranked[:5]
             
         except (json.JSONDecodeError, Exception) as e:
-            print(f"Error in LLM ranking: {e}, falling back to rule-based")
+            logger.bind(component="ranker", thread_id=thread_id or "na").warning(
+                "[thread_id={}] Error in LLM ranking ({}), using rule-based fallback",
+                thread_id or "na",
+                e,
+            )
             return self._rule_based_ranking(claim, key_elements, evidence_list)
     
     def _rule_based_ranking(

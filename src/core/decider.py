@@ -1,6 +1,7 @@
 """Decider: Make final verdict on claims based on evidence"""
 
 import json
+from loguru import logger
 from typing import List, Dict, Any, Optional
 from langchain_openai import AzureChatOpenAI
 
@@ -32,6 +33,9 @@ class VerdictDecider:
             Verdict dictionary with decision, confidence, and reasoning
         """
         if not top_evidence:
+            logger.bind(component="decider", thread_id=thread_id or "na").warning(
+                "No evidence available, returning unverified verdict"
+            )
             return self._unverified_verdict(
                 claim,
                 "No evidence found",
@@ -40,13 +44,25 @@ class VerdictDecider:
         
         # Format evidence for LLM
         evidence_text = self._format_evidence(top_evidence)
+        logger.bind(component="decider", thread_id=thread_id or "na").debug(
+            "Decider formatted evidence: {}",
+            evidence_text[:4000],
+        )
         
         # Get LLM decision
         prompt = get_decider_prompt(claim, evidence_text, search_trace)
+        logger.bind(component="decider", thread_id=thread_id or "na").debug(
+            "Decider prompt: {}",
+            prompt[:4000],
+        )
         
         try:
             llm = self.llm.with_config(metadata={"thread_id": thread_id}) if thread_id else self.llm
             response = llm.invoke(prompt)
+            logger.bind(component="decider", thread_id=thread_id or "na").debug(
+                "Decider raw response: {}",
+                getattr(response, "content", "")[:4000],
+            )
             
             # Parse JSON response
             content = response.content.strip()
@@ -58,12 +74,27 @@ class VerdictDecider:
             
             # Validate verdict
             if not self._validate_verdict(verdict):
-                return self._fallback_verdict(claim, top_evidence)
+                logger.bind(component="decider", thread_id=thread_id or "na").warning(
+                    "Invalid LLM verdict structure, using fallback"
+                )
+                return self._fallback_verdict(claim, top_evidence, thread_id)
             
+            logger.bind(component="decider", thread_id=thread_id or "na").info(
+                "Verdict decided: {} (confidence={:.2f})",
+                verdict.get("verdict"),
+                verdict.get("confidence", 0),
+            )
+            logger.bind(component="decider", thread_id=thread_id or "na").debug(
+                "Verdict payload: {}",
+                verdict,
+            )
             return verdict
             
         except (json.JSONDecodeError, Exception) as e:
-            print(f"Error in verdict decision: {e}, using fallback")
+            logger.bind(component="decider", thread_id=thread_id or "na").warning(
+                "Error deciding verdict ({}), using fallback",
+                e,
+            )
             return self._fallback_verdict(claim, top_evidence)
     
     def _format_evidence(self, evidence_list: List[Dict[str, Any]]) -> str:
@@ -98,7 +129,8 @@ class VerdictDecider:
     def _fallback_verdict(
         self,
         claim: str,
-        evidence_list: List[Dict[str, Any]]
+        evidence_list: List[Dict[str, Any]],
+        thread_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """Rule-based fallback verdict"""
         
@@ -125,7 +157,7 @@ class VerdictDecider:
             confidence = 0.4
             reasoning = "Insufficient high-tier sources found"
         
-        return {
+        result = {
             "verdict": verdict,
             "confidence": confidence,
             "evidence_summary": f"Analyzed {len(evidence_list)} sources",
@@ -141,6 +173,9 @@ class VerdictDecider:
             "reasoning": reasoning,
             "caveats": ["Automated rule-based verdict due to LLM parsing error"]
         }
+        
+        logger.bind(component="decider", thread_id=thread_id or "na").debug("Fallback verdict result: {}", result)
+        return result
     
     def _unverified_verdict(
         self,

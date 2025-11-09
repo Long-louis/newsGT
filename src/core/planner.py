@@ -1,6 +1,7 @@
 """Planner: Extract verifiable claims from input text"""
 
 import json
+from loguru import logger
 from typing import List, Dict, Any, Optional
 from langchain_openai import AzureChatOpenAI
 
@@ -28,10 +29,16 @@ class ClaimPlanner:
             List of claims with metadata for verification
         """
         prompt = get_planner_prompt(input_text)
+        thread_label = f"[thread_id={thread_id}]" if thread_id else "[thread_id=na]"
+        logger.bind(component="planner", thread_id=thread_id or "na").debug("Planner prompt: {}", prompt)
         llm = self.llm.with_config(metadata={"thread_id": thread_id}) if thread_id else self.llm
         
         try:
             response = llm.invoke(prompt)
+            logger.bind(component="planner", thread_id=thread_id or "na").debug(
+                "Planner raw response: {}",
+                getattr(response, "content", "")[:4000]
+            )
             
             # Parse JSON response
             content = response.content.strip()
@@ -45,6 +52,13 @@ class ClaimPlanner:
             
             # Validate claims structure
             if not isinstance(claims, list):
+                logger.bind(component="planner", thread_id=thread_id or "na").warning(
+                    "Planner returned non-list content: {}",
+                    type(claims).__name__
+                )
+                logger.bind(component="planner", thread_id=thread_id or "na").info(
+                    "Failed to extract claims: LLM returned non-list format - expected JSON array"
+                )
                 return []
             
             # Filter out empty or invalid claims
@@ -52,15 +66,49 @@ class ClaimPlanner:
             for claim in claims:
                 if self._validate_claim(claim):
                     valid_claims.append(claim)
+                else:
+                    logger.bind(component="planner", thread_id=thread_id or "na").debug(
+                        "Dropped invalid claim structure: {}",
+                        claim,
+                    )
+            
+            logger.bind(component="planner", thread_id=thread_id or "na").debug(
+                "Planner validated claims: {}",
+                valid_claims
+            )
+            
+            # Log summary at INFO level if no claims found
+            if not valid_claims:
+                if len(claims) == 0:
+                    logger.bind(component="planner", thread_id=thread_id or "na").info(
+                        "LLM returned empty claims list - input may be opinion/commentary without verifiable facts"
+                    )
+                else:
+                    logger.bind(component="planner", thread_id=thread_id or "na").warning(
+                        "All {} claims were filtered out during validation - check DEBUG logs for invalid claim details",
+                        len(claims)
+                    )
             
             return valid_claims
             
         except json.JSONDecodeError as e:
-            print(f"Error parsing claims JSON: {e}")
-            print(f"Response content: {response.content}")
+            logger.bind(component="planner", thread_id=thread_id or "na").warning(
+                "Error parsing claims JSON: {} | content={}",
+                e,
+                response.content if 'response' in locals() else None,
+            )
+            logger.bind(component="planner", thread_id=thread_id or "na").info(
+                "Failed to extract claims: JSON parsing error - LLM response may not be valid JSON"
+            )
             return []
         except Exception as e:
-            print(f"Error extracting claims: {e}")
+            logger.bind(component="planner", thread_id=thread_id or "na").error(
+                "Error extracting claims: {}",
+                e,
+            )
+            logger.bind(component="planner", thread_id=thread_id or "na").info(
+                "Failed to extract claims: Exception occurred - check ERROR logs for details"
+            )
             return []
     
     def _validate_claim(self, claim: Dict[str, Any]) -> bool:
@@ -97,8 +145,8 @@ class ClaimPlanner:
             if elements.get("value"):
                 score += 3
             
-            # Has time information
-            if elements.get("time"):
+            # Has time information (support new event_time/claim_time and legacy time)
+            if elements.get("event_time") or elements.get("claim_time") or elements.get("time"):
                 score += 2
             
             # Has clear subject

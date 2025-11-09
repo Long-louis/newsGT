@@ -3,32 +3,41 @@
 import time
 import uuid
 from contextlib import asynccontextmanager
+from typing import Any, Dict, Optional
+
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src.api.echo_bridge import run_echo_chamber_for_claim
 from src.api.models import VerifyRequest, VerifyResponse, HealthResponse
 from src.core.agent import create_agent
+from src.echo_chamber.echo_agent import EchoChamberAgent
 from src import __version__
 
 
-# Global agent instance
+# Global agent instances
 agent = None
+echo_agent: Optional[EchoChamberAgent] = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup/shutdown"""
     # Startup
-    global agent
+    global agent, echo_agent
     print("🚀 Initializing Fact Check Agent...")
     agent = create_agent()
+    echo_agent = EchoChamberAgent(agent.llm)
     print("✓ Agent initialized successfully")
     
     yield
     
     # Shutdown
     print("👋 Shutting down...")
+    agent = None
+    echo_agent = None
 
 
 # Create FastAPI app
@@ -128,7 +137,8 @@ async def verify_claim(request: VerifyRequest):
     try:
         thread_id = request.thread_id or str(uuid.uuid4())
         # Run verification
-        result = agent.verify(
+        result = await run_in_threadpool(
+            agent.verify,
             input_text=request.input,
             depth=request.depth,
             return_trace=request.return_trace,
@@ -142,6 +152,13 @@ async def verify_claim(request: VerifyRequest):
         # Add LangSmith URL if available
         # In production, this would be extracted from LangSmith context
         result["langsmith_url"] = None
+
+        if echo_agent:
+            await run_in_threadpool(_attach_echo_chamber_results, result, echo_agent)
+            enriched = sum(1 for claim in result.get("claims", []) if claim.get("echo_chamber"))
+            metadata["echo_chamber_enriched"] = enriched
+        else:
+            metadata["echo_chamber_enriched"] = 0
         
         return VerifyResponse(**result)
         
@@ -150,6 +167,22 @@ async def verify_claim(request: VerifyRequest):
             status_code=500,
             detail=f"Verification failed: {str(e)}"
         )
+
+
+def _attach_echo_chamber_results(
+    result: Dict[str, Any],
+    echo_agent_instance: Optional[EchoChamberAgent],
+) -> Dict[str, Any]:
+    """Attach echo chamber analysis to each claim if possible."""
+    if not echo_agent_instance:
+        return result
+
+    for claim in result.get("claims", []):
+        payload = run_echo_chamber_for_claim(echo_agent_instance, claim)
+        if payload:
+            claim["echo_chamber"] = payload
+
+    return result
 
 
 @app.get("/api/v1/sources", tags=["Configuration"])

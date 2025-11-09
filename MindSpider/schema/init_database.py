@@ -45,6 +45,10 @@ def _build_database_url() -> str:
         return database_url
 
     dialect = (settings.DB_DIALECT or "mysql").lower()
+    if dialect == "sqlite":
+        db_path = settings.SQLITE_DB_PATH or str((Path(__file__).resolve().parents[1] / "mindspider.db"))
+        return f"sqlite+aiosqlite:///{db_path}"
+
     host = settings.DB_HOST or "localhost"
     port = str(settings.DB_PORT or ("3306" if dialect == "mysql" else "5432"))
     user = settings.DB_USER or "root"
@@ -62,6 +66,9 @@ async def _create_views_if_needed(engine_dialect: str):
     # 视图为可选；仅当业务需要时创建。两端使用通用 SQL 聚合避免方言函数。
     # 如不需要视图，可跳过。
     engine_dialect = engine_dialect.lower()
+    if engine_dialect.startswith("sqlite"):
+        # SQLite 视图兼容性处理：简化为跳过（可按需改为先drop再create）
+        return
     v_topic_crawling_stats = (
         "CREATE OR REPLACE VIEW v_topic_crawling_stats AS\n"
         "SELECT dt.topic_id, dt.topic_name, dt.extract_date, dt.processing_status,\n"

@@ -45,6 +45,7 @@ class PlatformCrawler:
             # 判断数据库类型
             db_dialect = (config.settings.DB_DIALECT or "mysql").lower()
             is_postgresql = db_dialect in ("postgresql", "postgres")
+            is_sqlite = db_dialect == "sqlite"
             
             # 修改MediaCrawler的数据库配置
             db_config_path = self.mediacrawler_path / "config" / "db_config.py"
@@ -59,6 +60,7 @@ class PlatformCrawler:
             pg_host = config.settings.DB_HOST if is_postgresql else "127.0.0.1"
             pg_port = config.settings.DB_PORT if is_postgresql else 5432
             pg_db_name = config.settings.DB_NAME if is_postgresql else "bettafish"
+            sqlite_path = config.settings.SQLITE_DB_PATH or str((project_root / "mindspider.db").resolve())
             
             # 替换数据库配置 - 使用MindSpider的数据库配置
             new_config = f'''# 声明：本代码仅供学习和研究目的使用。使用者应遵守以下原则：  
@@ -101,7 +103,7 @@ CACHE_TYPE_REDIS = "redis"
 CACHE_TYPE_MEMORY = "memory"
 
 # sqlite config
-SQLITE_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "database", "sqlite_tables.db")
+SQLITE_DB_PATH = r"{sqlite_path}"
 
 sqlite_db_config = {{
     "db_path": SQLITE_DB_PATH
@@ -128,7 +130,7 @@ postgresql_db_config = {{
             with open(db_config_path, 'w', encoding='utf-8') as f:
                 f.write(new_config)
             
-            db_type = "PostgreSQL" if is_postgresql else "MySQL"
+            db_type = "SQLite" if is_sqlite else ("PostgreSQL" if is_postgresql else "MySQL")
             logger.info(f"已配置MediaCrawler使用MindSpider {db_type}数据库")
             return True
             
@@ -154,7 +156,8 @@ postgresql_db_config = {{
             # 判断数据库类型，确定 SAVE_DATA_OPTION
             db_dialect = (config.settings.DB_DIALECT or "mysql").lower()
             is_postgresql = db_dialect in ("postgresql", "postgres")
-            save_data_option = "postgresql" if is_postgresql else "db"
+            is_sqlite = db_dialect == "sqlite"
+            save_data_option = "sqlite" if is_sqlite else ("postgresql" if is_postgresql else "db")
             
             base_config_path = self.mediacrawler_path / "config" / "base_config.py"
             

@@ -40,6 +40,9 @@ class KeywordManager:
             dialect = (settings.DB_DIALECT or "mysql").lower()
             if dialect in ("postgresql", "postgres"):
                 url = f"postgresql+psycopg://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
+            elif dialect == "sqlite":
+                db_path = settings.SQLITE_DB_PATH or str((project_root / "mindspider.db").resolve())
+                url = f"sqlite+pysqlite:///{db_path}"
             else:
                 url = f"mysql+pymysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}?charset={settings.DB_CHARSET}"
             self.engine = create_engine(url, future=True)
@@ -50,6 +53,8 @@ class KeywordManager:
                 logger.error("数据库连接失败: 未安装PostgreSQL驱动 psycopg。请安装: psycopg[binary]。参考指令：uv pip install psycopg[binary]")
             elif "pymysql" in missing:
                 logger.error("数据库连接失败: 未安装MySQL驱动 pymysql。请安装: pymysql。参考指令：uv pip install pymysql")
+            elif "pysqlite" in missing or "sqlite" in missing:
+                logger.error("数据库连接失败: 缺少SQLite(pysqlite)支持，请检查Python环境或安装 pysqlite3-binary")
             else:
                 logger.error(f"数据库连接失败(缺少驱动): {e}")
             raise

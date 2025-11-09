@@ -124,33 +124,37 @@ class EnhancedSearcher:
         claim: str,
         key_elements: Dict[str, str],
         *,
+        include_domains: Optional[List[str]] = None,
+        time_range: Optional[Dict[str, Optional[str]]] = None,
         num_results: int = 10,
         trace: Optional[SearchTrace] = None,
         thread_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         query = claim
-        
+
         event_time = key_elements.get("event_time", "")
         claim_time = key_elements.get("claim_time", "")
         legacy_time = key_elements.get("time", "")
-        time_str = event_time or claim_time or legacy_time
-        time_range = self._extract_time_range(time_str)
-        
-        selected_domains = self._select_domains(
+        inferred_range = time_range or self._extract_time_range(event_time or claim_time or legacy_time)
+
+        # Allow planner-provided domains to override automatic selection
+        selected_domains = include_domains or self._select_domains(
             claim=claim,
             key_elements=key_elements,
             thread_id=thread_id,
             fallback=self.all_whitelist_domains,
             limit=50,
         )
+        if not selected_domains:
+            selected_domains = self.all_whitelist_domains
 
         try:
             result_text = self.exa_tool._run(
                 query=query,
                 num_results=num_results,
                 include_domains=selected_domains,
-                start_published_date=time_range.get("start"),
-                end_published_date=time_range.get("end"),
+                start_published_date=inferred_range.get("start") if inferred_range else None,
+                end_published_date=inferred_range.get("end") if inferred_range else None,
             )
             evidence = self._parse_search_results(result_text, self.STEP_WHITELIST)
             if trace:
@@ -282,6 +286,7 @@ class EnhancedSearcher:
         claim: str,
         key_elements: Dict[str, str],
         *,
+        include_domains: Optional[List[str]] = None,
         num_results: int = 5,
         max_variations: int = 2,
         trace: Optional[SearchTrace] = None,
@@ -295,13 +300,15 @@ class EnhancedSearcher:
         if key_elements.get("subject") and event_time:
             variations.append(f"{key_elements['subject']} {event_time}")
 
-        selected_domains = self._select_domains(
+        selected_domains = include_domains or self._select_domains(
             claim=claim,
             key_elements=key_elements,
             thread_id=thread_id,
             fallback=self.all_whitelist_domains,
             limit=50,
         )
+        if not selected_domains:
+            selected_domains = self.all_whitelist_domains
 
         all_evidence: List[Dict[str, Any]] = []
         for variant_query in variations[:max_variations]:
@@ -332,6 +339,7 @@ class EnhancedSearcher:
         self,
         claim: str,
         *,
+        include_domains: Optional[List[str]] = None,
         num_results: int = 3,
         trace: Optional[SearchTrace] = None,
         thread_id: Optional[str] = None,
@@ -343,13 +351,15 @@ class EnhancedSearcher:
             f"{claim[:50]} debunk",
         ]
         
-        selected_domains = self._select_domains(
+        selected_domains = include_domains or self._select_domains(
             claim=claim,
             key_elements={"source_type": "debunk"},
             thread_id=thread_id,
             fallback=self.all_whitelist_domains,
             limit=50,
         )
+        if not selected_domains:
+            selected_domains = self.all_whitelist_domains
 
         all_evidence: List[Dict[str, Any]] = []
         for query in debunk_queries:

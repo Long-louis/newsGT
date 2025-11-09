@@ -4,24 +4,37 @@
 
 ## 核心特性
 
-- 🔍 **5步增强搜索策略**：白名单优先 → 时间线回溯 → 官方文档 → 交叉验证 → 反向验证
-- 🎯 **多层级信源白名单**：官方源、通讯社、主流媒体、专业媒体四级分类
-- 🤖 **智能主张提取**：自动从文本中提取可验证的事实主张
-- ⚖️ **证据裁决系统**：基于多源证据综合判定（支持/反驳/未验证/存在争议）
-- 🛡️ **质量风控**：强制白名单校验、最低证据要求、引用一致性检查
-- 📊 **LangSmith追踪**：完整的调试追踪和可观测性
+- 🧠 **受限自治 LangGraph 流程**：初始化主张 → 搜索规划 → 异步并发检索 → 结果评估 → 证据验证 → 裁决 & 冲突辩论
+- 🔍 **智能搜索规划**：LLM 在受限工具集（Exa、Searx、Social Seed）内生成≤3步搜索计划
+- ⚡ **并发搜索引擎**：最多三工具批次异步执行、5秒超时、来源去重与分层打分
+- 🛡️ **强约束护栏**：双证据规则、轮次与时间预算、验证失败自动回退/人工复核
+- ⚖️ **裁决 & Mini-Debate**：证据冲突触发裁决辩论分支，输出 verdict/confidence/sources/diff_summary
+- 📒 **全链路可观测性**：决策历史、trace_payload、结构化日志覆盖全部节点
+
+## 工作流总览
+
+1. **Initialize Claim**：抽取指纹要素、设定搜索轮次/时间预算、标记不可验证主张
+2. **Plan Search**：LLM 在受限工具集内生成 ≤3 步搜索计划并写入决策历史
+3. **Execute Search**：批次并发调用搜索工具，生成结构化 `EvidenceCard` 与追踪日志
+4. **Evaluate Results**：基于双证据规则、轮次/时间/错误指标决定 {continue | expand | finalize}
+5. **Finalize & Validate**：去重汇总证据、执行护栏校验，不满足即回退或转人工
+6. **Generate Verdict**：按证据差异生成 verdict/confidence/sources；冲突触发 mini-debate
+7. **Finalize Output**：输出符合 schema 的 JSON，附带完整 trace 与决策历史
 
 ## 技术架构
 
 ```
 ├── src/
 │   ├── core/          # 核心业务逻辑
-│   │   ├── agent.py       # Agent主流程
-│   │   ├── planner.py     # 主张提取
-│   │   ├── searcher.py    # 搜索策略
-│   │   ├── ranker.py      # 证据排序
-│   │   ├── decider.py     # 裁决器
-│   │   └── guard.py       # 风控
+│   │   ├── agent.py            # LangGraph 主流程（初始化/规划/执行/验证/裁决）
+│   │   ├── claim_initializer.py# Claim 指纹解析与预算管理
+│   │   ├── search_plan.py      # 受限工具搜索规划器
+│   │   ├── models.py           # EvidenceCard / SearchPlanStep 等数据模型
+│   │   ├── planner.py          # 主张提取
+│   │   ├── searcher.py         # 搜索执行策略
+│   │   ├── ranker.py           # 证据排序
+│   │   ├── decider.py          # 裁决器
+│   │   └── guard.py            # 风控护栏
 │   ├── tools/         # LangChain工具
 │   │   ├── exa_search.py  # Exa AI搜索
 │   │   └── web_fetch.py   # 网页抓取
@@ -128,6 +141,17 @@ curl -X POST "http://localhost:8000/api/v1/verify" \
 }
 ```
 
+### 自动化测试
+
+```bash
+python -m pytest tests/test_search_plan.py tests/test_claim_initializer.py
+```
+
+- `tests/test_search_plan.py`：验证 LLM 搜索规划解析与回退逻辑
+- `tests/test_claim_initializer.py`：验证 Claim 指纹与预算初始化的护栏
+
+更多端到端示例与自测脚本见 [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md)。
+
 ### 手动测试
 
 运行内置测试用例（**不需要启动服务器**）：
@@ -200,7 +224,33 @@ uv run python tests/manual_test.py
 
 编辑 `src/config/prompts.py` 中的提示词模板。
 
-## LangSmith调试
+## 调试工具
+
+- 📄 **结构化日志**：`logs/fact_checker.log` / `logs/fact_checker.json` 按节点记录搜索计划、执行批次、评估指标、护栏结果与最终裁决
+- 📬 **Trace Payload**：调用 `return_trace=true` 可直接获取 `trace_payload`（plan / execute / evaluate / validate / verdict）全量状态
+
+### LangGraph Studio 可视化调试
+
+LangGraph Studio 提供强大的可视化调试能力：
+
+```bash
+# 快速启动
+./start_studio.sh
+
+# 或手动启动
+uv pip install langgraph-cli
+uv run langgraph dev --port 8123
+```
+
+访问 `http://127.0.0.1:8123` 即可使用可视化界面：
+
+- 📊 查看完整的 Agent 工作流图
+- 🔍 实时观察每个节点的执行
+- 📸 检查状态快照和数据流
+- ⏱️ 分析执行时间线和性能
+- 🎯 交互式测试和调试
+
+### LangSmith追踪
 
 启用LangSmith追踪后，每次API调用会生成追踪链接，包含：
 - 每个Agent步骤的输入输出
@@ -221,6 +271,11 @@ uv run python tests/manual_test.py
    LANGSMITH_TRACING_V2=true
    ```
 4. 重启服务，追踪将自动开始
+
+### 调试工具
+
+- 📄 **结构化日志**：`logs/fact_checker.log` / `logs/fact_checker.json` 记录每个节点的计划、执行批次、评估指标、护栏结论与最终裁决，便于离线复盘
+- 📦 完整 trace 亦可通过 API `return_trace=true` 获取
 
 ## 性能指标
 

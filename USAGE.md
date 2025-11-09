@@ -92,7 +92,7 @@ print(f"可信度: {result['overall_credibility']}")
 | input | string | 是 | 要验证的新闻文本 |
 | language | string | 否 | 语言代码（zh/en/auto），默认auto |
 | depth | string | 否 | 搜索深度（quick/standard/deep），默认standard |
-| return_trace | boolean | 否 | 是否返回详细追踪，默认false |
+| return_trace | boolean | 否 | 是否返回完整追踪（plan/execute/evaluate/validate/verdict），默认false |
 
 **响应字段：**
 
@@ -183,10 +183,13 @@ result = agent.verify(
     return_trace=True  # 返回完整追踪
 )
 
-# 查看搜索过程
-for step in result['search_trace']:
-    print(f"步骤: {step['step']}")
-    print(f"结果数: {step['results_count']}")
+# 查看搜索过程（plan / execute / evaluate / validate / verdict）
+for entry in result['claims'][0]['search_trace']['steps']:
+    print(entry)
+
+# 查看护栏与裁决验证
+print(result['claims'][0]['search_trace']['evidence_validation'])
+print(result['claims'][0]['search_trace']['verdict_validation'])
 ```
 
 ## 最佳实践
@@ -252,6 +255,23 @@ detailed_results = [
 # 3. 利用缓存，避免重复验证相同内容
 ```
 
+## 自动化测试
+
+```bash
+python -m pytest tests/test_search_plan.py tests/test_claim_initializer.py
+```
+
+- `test_search_plan.py` 验证搜索规划解析与回退逻辑
+- `test_claim_initializer.py` 覆盖 Claim 指纹与护栏初始化
+
+更多测试说明见 [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md)。
+
+## 日志与追踪
+
+- **结构化日志**：`logs/fact_checker.log` 与 `logs/fact_checker.json` 会按节点记录搜索计划、执行批次、评估指标、护栏结论、mini-debate 结果
+- **Trace Payload**：`return_trace=true` 时，响应中的 `search_trace`/`trace_payload` 将包含 plan/evaluate/validate/verdict 全链路状态
+- **决策历史**：`decision_history` 字段显示每次计划、执行、评估、验证、辩论的关键决策
+
 ## 故障排查
 
 ### 问题：服务启动失败
@@ -288,6 +308,85 @@ detailed_results = [
 2. 检查找到的证据源是否相关
 3. 查看LangSmith追踪（如已配置）
 4. 考虑主张的时效性和表述方式
+
+#### 使用 LangGraph Studio 可视化调试
+
+LangGraph Studio 是一个强大的可视化调试工具，让你能够实时观察 Agent 的执行流程。
+
+**快速启动（推荐）：**
+
+```bash
+./start_studio.sh
+```
+
+**手动启动：**
+
+1. 安装 CLI（一次即可）：
+   ```bash
+   uv pip install langgraph-cli
+   ```
+
+2. 确保 `.env` 中的配置已填写完毕：
+   - `AZURE_OPENAI_ENDPOINT`
+   - `AZURE_OPENAI_API_KEY`
+   - `EXA_API_KEY`
+   - `LANGSMITH_API_KEY`（可选）
+
+3. 启动调试服务：
+   ```bash
+   uv run langgraph dev --port 8123
+   ```
+
+4. 浏览器访问 `http://127.0.0.1:8123`
+
+**Studio 功能特性：**
+
+- 📊 **可视化图结构**：查看完整的 Agent 工作流图
+- 🔍 **节点级调试**：实时查看每个节点的输入输出
+- 📸 **状态快照**：检查任意时刻的状态变化
+- ⏱️ **执行时间线**：分析性能瓶颈
+- 🔄 **实时重载**：代码修改后自动更新
+- 🎯 **交互式测试**：在 UI 中直接输入测试数据
+
+**配置文件说明：**
+
+项目中的 `langgraph.json` 定义了 Studio 的配置：
+
+```json
+{
+  "dependencies": ["."],
+  "graphs": {
+    "fact_checker": "./src/api/studio.py:graph"
+  },
+  "env": ".env",
+  "python_version": "3.11"
+}
+```
+
+**调试工作流：**
+
+1. 在 Studio UI 中输入测试文本
+2. 观察 Agent 的执行路径
+3. 检查每个节点的决策逻辑
+4. 查看搜索步骤和证据收集过程
+5. 分析最终判决的生成过程
+
+**与 LangSmith 集成：**
+
+- LangGraph Studio 可以与 LangSmith Trace 配合使用
+- Studio 提供实时可视化，LangSmith 保存历史追踪
+- 在 Studio 中运行的任务会自动记录到 LangSmith（如已配置）
+
+**常见问题：**
+
+Q: Studio 启动失败？
+A: 检查 `.env` 文件配置，确保所有必需的 API 密钥已填写
+
+Q: 看不到节点详情？
+A: 确保点击了执行按钮，并等待执行完成
+
+Q: 如何调试特定节点？
+A: 在 Studio 中点击节点，查看输入/输出状态
 
 ## 进阶用法
 
@@ -332,6 +431,16 @@ class YourNewsSystem:
         else:
             self.flag_for_review(news_item, verification)
 ```
+
+## 核心流程概览
+
+1. **Initialize Claim**：解析主张指纹，确认可验证性并设置搜索轮次/时间预算
+2. **Plan Search**：LLM 在受限工具集内生成 ≤3 步搜索计划并写入决策历史
+3. **Execute Search**：异步并发执行批次搜索，将结果归一化为 `EvidenceCard`
+4. **Evaluate Results**：依据双证据、时间、错误指标选择 {continue | expand | finalize}
+5. **Finalize Search & Validate**：去重合并证据、执行护栏校验，不满足则回退或转人工
+6. **Generate Verdict**：输出 verdict/confidence/sources/diff_summary，冲突触发 mini-debate
+7. **Finalize Output**：返回符合 JSON schema 的裁决结果与完整 trace
 
 ## 限制与注意事项
 

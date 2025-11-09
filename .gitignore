@@ -16,3 +16,5 @@ wheels/
 logs/
 
 .DS_Store
+
+.langgraph_api/

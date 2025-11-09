@@ -61,6 +61,10 @@ class FactCheckAgent:
         # Compile LangGraph for per-claim verification
         self.claim_graph = self._build_claim_graph()
 
+    def get_claim_graph(self) -> StateGraph:
+        """Expose the compiled LangGraph for debugging tools (e.g., LangGraph Studio)."""
+        return self.claim_graph
+
     def verify(
         self,
         input_text: str,

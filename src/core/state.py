@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, TypedDict
 
+from src.core.models import ClaimFingerprint, EvidenceCard, SearchPlanStep
+
 
 class VerificationWorkflowState(TypedDict, total=False):
     """
@@ -52,6 +54,28 @@ class ClaimVerificationState(TypedDict, total=False):
     last_step_evidence: List[Dict[str, Any]]
     search_trace: Any
     evidence_stats: Dict[str, Any]
+    search_plan_steps: List[SearchPlanStep]
+    fingerprint: ClaimFingerprint
+    search_round: int
+    max_search_rounds: int
+    decision_history: List[str]
+    retry_count: int
+    max_retries: int
+    started_at: float
+    time_budget_seconds: int
+    last_search_timestamp: float
+    evidence_cards: List[EvidenceCard]
+    new_evidence_cards: List[EvidenceCard]
+    search_errors: List[str]
+    evaluation_metrics: Dict[str, Any]
+    last_new_evidence_count: int
+    debate_transcript: List[Dict[str, Any]]
+    verdict_payload: Dict[str, Any]
+    final_output: Dict[str, Any]
+    needs_human_review: bool
+    next_action: str
+    validation_outcome: str
+    validation_notes: str
 
     # Intermediate artifacts
     search_result: Dict[str, Any]

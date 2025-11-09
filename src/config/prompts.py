@@ -47,6 +47,73 @@ PLANNER_PROMPT = """你是事实核查规划器。任务：
 - 每个主张应该独立可验证
 """
 
+SEARCH_PLAN_PROMPT = """你是事实核查搜索协调员。目标是在严格约束下规划高效的证据检索。
+
+【主张摘要】
+{claim_summary}
+
+【关键要素】
+{fingerprint_details}
+
+【历史动作】
+{history}
+
+约束：
+1. 仅可使用以下工具：{tool_list}
+2. 总步数 ≤ {max_steps}
+3. 每一步必须说明目的、期望证据类型，以及何时停止
+4. 必须遵守时间/域名限制，不得调用未授权工具
+
+输出格式（合法 JSON 数组）：
+[
+  {{
+    "tool": "exa_search|searx_search|social_seed",
+    "query": "搜索语句",
+    "rationale": "目的/预期证据（≤40字）",
+    "parameters": {{
+      "include_domains": ["可选限定域名"],
+      "time_range": {{"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}}
+    }}
+  }}
+]
+
+注意：
+- 如果认为无需继续搜索，可以返回空数组
+- 未知字段或额外说明一律省略
+- rationale 应直接点出本步希望验证的关键事实
+"""
+
+SEARCH_EVALUATION_PROMPT = """你是事实核查搜索调度员，需要在约束内决定下一步动作。
+
+【主张摘要】
+{claim_summary}
+
+【当前轮指标】
+{metric_lines}
+
+【历史决策】
+{history}
+
+约束守则：
+- 优先满足“双证据规则”：至少两家独立来源或一份官方原件
+- 总轮次 ≤ {max_rounds}，当前轮次 {current_round}
+- 若连续两轮无新增证据，应倾向于终止
+- 如发生严重错误或触及时间预算，应收敛为 finalize
+
+候选动作：
+- continue：保持当前搜索方向，再执行剩余计划
+- expand：回到规划阶段，改写查询或扩展范围
+- finalize：停止检索，进入证据归纳阶段
+
+输出合法 JSON：
+{{
+  "decision": "continue|expand|finalize",
+  "notes": "简要理由（≤40字）"
+}}
+
+禁止输出额外文本或 Markdown。
+"""
+
 
 SEARCHER_PROMPT_TEMPLATE = """当前搜索步骤：{step_name}
 目标主张：{claim}
@@ -144,6 +211,37 @@ Top证据：
 """
 
 
+VERDICT_DEBATE_PROMPT = """你是一名事实核查仲裁官，需要在两组证据之间做最终裁决。
+
+【主张】
+{claim}
+
+【当前裁决】
+- verdict: {current_verdict}
+- confidence: {current_confidence}
+- summary: {current_summary}
+
+【支持证据】
+{supporting_evidence}
+
+【挑战证据】
+{challenging_evidence}
+
+要求：
+1. 冷静评估双方证据的权威性与一致性。
+2. 如果挑战证据不足以推翻原裁决，请维持原结论，但需说明理由。
+3. 如果挑战证据更可信，应调整裁决并说明变化原因。
+
+输出合法 JSON（不要包含 Markdown 代码块）：
+{{
+  "verdict": "supported|contradicted|unverified|disputed",
+  "confidence": 0.0-1.0,
+  "diff_summary": "最终裁决的核心理由（≤80字）",
+  "notes": ["可选的补充说明，若无则返回空数组"]
+}}
+"""
+
+
 CITATION_EXTRACTOR_PROMPT = """从以下新闻文本中提取引用来源和线索。
 
 新闻文本：
@@ -191,6 +289,40 @@ def get_planner_prompt(input_text: str) -> str:
     return PLANNER_PROMPT.format(input_text=input_text)
 
 
+def get_search_plan_prompt(
+    claim_summary: str,
+    fingerprint_details: str,
+    history: str,
+    allowed_tools: str,
+    max_steps: int,
+) -> str:
+    """Build prompt guiding LLM to author constrained search plans."""
+    return SEARCH_PLAN_PROMPT.format(
+        claim_summary=claim_summary,
+        fingerprint_details=fingerprint_details or "暂无",
+        history=history or "- 无历史记录",
+        tool_list=allowed_tools,
+        max_steps=max_steps,
+    )
+
+
+def get_search_evaluation_prompt(
+    claim_summary: str,
+    metric_lines: str,
+    history: str,
+    max_rounds: int,
+    current_round: int,
+) -> str:
+    """Prompt template for LLM deciding next search action."""
+    return SEARCH_EVALUATION_PROMPT.format(
+        claim_summary=claim_summary,
+        metric_lines=metric_lines or "- 暂无指标",
+        history=history or "- 无历史决策",
+        max_rounds=max_rounds,
+        current_round=current_round,
+    )
+
+
 def get_searcher_prompt(step_name: str, claim: str, key_elements: dict, previous_findings: str) -> str:
     """Get searcher prompt for a specific step"""
     return SEARCHER_PROMPT_TEMPLATE.format(
@@ -216,6 +348,25 @@ def get_decider_prompt(claim: str, top_evidence: str, search_trace: str) -> str:
         claim=claim,
         top_evidence=top_evidence,
         search_trace=search_trace
+    )
+
+
+def get_verdict_debate_prompt(
+    claim: str,
+    current_verdict: str,
+    current_confidence: float,
+    current_summary: str,
+    supporting_evidence: str,
+    challenging_evidence: str,
+) -> str:
+    """Build prompt for mini-debate verdict arbitration."""
+    return VERDICT_DEBATE_PROMPT.format(
+        claim=claim,
+        current_verdict=current_verdict,
+        current_confidence=round(current_confidence, 2),
+        current_summary=current_summary or "暂无",
+        supporting_evidence=supporting_evidence or "- 无明显支持证据",
+        challenging_evidence=challenging_evidence or "- 无明显挑战证据",
     )
 
 

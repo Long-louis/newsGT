@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import asdict
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -51,12 +51,18 @@ class FactCheckAgent:
 
         # Initialize components
         self.planner = create_planner(self.llm)
-        self.searcher = create_searcher(self.llm, self.sources_config)
+        self.searcher = create_searcher(
+            self.llm,
+            self.sources_config,
+            enable_mindspider=self.settings.enable_mindspider,
+        )
         self.ranker = create_ranker(self.llm, self.sources_config)
         self.decider = create_decider(self.llm)
         self.guard = create_guard(self.sources_config)
         self.claim_initializer = create_claim_initializer(self.llm)
-        self.search_planner = create_search_planner(self.llm)
+        self.search_planner = create_search_planner(
+            self.llm, enable_mindspider=self.settings.enable_mindspider
+        )
 
         # Compile LangGraph for per-claim verification
         self.claim_graph = self._build_claim_graph()
@@ -335,18 +341,6 @@ class FactCheckAgent:
         self, state: ClaimVerificationState
     ) -> Dict[str, Any]:
         """Execute up to three planned search steps concurrently."""
-        loop = asyncio.new_event_loop()
-        try:
-            asyncio.set_event_loop(loop)
-            result = loop.run_until_complete(self._execute_search_batch(state))
-        finally:
-            asyncio.set_event_loop(None)
-            loop.close()
-        return result
-
-    async def _execute_search_batch(
-        self, state: ClaimVerificationState
-    ) -> Dict[str, Any]:
         plan_steps = state.get("search_plan_steps", [])
         step_index = state.get("search_step_index", 0)
         thread_id = state["thread_id"]
@@ -375,30 +369,55 @@ class FactCheckAgent:
             len(batch_steps),
         )
 
-        batch_results = await asyncio.gather(
-            *[self._run_plan_step_async(plan_step, state) for plan_step in batch_steps],
-            return_exceptions=True,
-        )
-
         aggregated_evidence = state.get("aggregated_evidence", [])
         new_evidence: List[Dict[str, Any]] = []
         new_cards: List[EvidenceCard] = []
         search_errors: List[str] = list(state.get("search_errors", []))
         trace: SearchTrace = state.get("search_trace") or SearchTrace()
         trace_payload = state.get("trace_payload")
+        claim_info = state["claim"]
+        key_elements = claim_info.get("key_elements", {})
+        fingerprint = state.get("fingerprint")
+        depth = state["depth"]
 
-        for plan_step, result in zip(batch_steps, batch_results):
-            if isinstance(result, Exception):  # pragma: no cover - should be rare
-                trace_info = {
-                    "step_label": self._step_label(plan_step.tool),
-                    "query": plan_step.query,
-                    "results_count": 0,
-                    "error": str(result),
-                }
-                evidence = []
-            else:
-                evidence = result.get("evidence", [])
-                trace_info = result.get("trace", {})
+        with ThreadPoolExecutor(max_workers=len(batch_steps)) as executor:
+            futures = [
+                (
+                    plan_step,
+                    executor.submit(
+                        self._run_planned_step,
+                        plan_step,
+                        claim_info,
+                        key_elements,
+                        fingerprint,
+                        depth,
+                        thread_id,
+                    ),
+                )
+                for plan_step in batch_steps
+            ]
+
+            for plan_step, future in futures:
+                try:
+                    evidence, trace_info = future.result(timeout=5.0)
+                except FuturesTimeoutError:
+                    trace_info = {
+                        "step_label": self._step_label(plan_step.tool),
+                        "query": plan_step.query,
+                        "results_count": 0,
+                        "error": "timeout",
+                        "duration": 5.0,
+                    }
+                    evidence = []
+                except Exception as error:  # pragma: no cover - unexpected thread failure
+                    trace_info = {
+                        "step_label": self._step_label(plan_step.tool),
+                        "query": plan_step.query,
+                        "results_count": 0,
+                        "error": str(error),
+                    }
+                    evidence = []
+
             new_evidence.extend(evidence)
             step_cards = self._to_evidence_cards(evidence, plan_step.tool)
             new_cards.extend(step_cards)
@@ -465,34 +484,6 @@ class FactCheckAgent:
             "decision_history": updated_history,
             "last_new_evidence_count": len(new_cards),
         }
-
-    async def _run_plan_step_async(
-        self, plan_step: SearchPlanStep, state: ClaimVerificationState
-    ) -> Dict[str, Any]:
-        """Execute a single planned step with timeout handling."""
-        try:
-            evidence, trace_info = await asyncio.wait_for(
-                asyncio.to_thread(
-                    self._run_planned_step,
-                    plan_step,
-                    state["claim"],
-                    state["claim"].get("key_elements", {}),
-                    state.get("fingerprint"),
-                    state["depth"],
-                    state["thread_id"],
-                ),
-                timeout=5.0,
-            )
-            return {"evidence": evidence, "trace": trace_info}
-        except asyncio.TimeoutError:
-            trace_info = {
-                "step_label": self._step_label(plan_step.tool),
-                "query": plan_step.query,
-                "results_count": 0,
-                "error": "timeout",
-                "duration": 5.0,
-            }
-            return {"evidence": [], "trace": trace_info}
 
     def _run_planned_step(
         self,

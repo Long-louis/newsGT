@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     # Database Configuration (optional, for MindSpider compatibility)
     db_dialect: Optional[str] = None
     sqlite_db_path: Optional[str] = None
+    enable_mindspider: bool = False
     
     model_config = SettingsConfigDict(
         env_file=".env",

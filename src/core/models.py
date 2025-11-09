@@ -61,6 +61,7 @@ class SearchPlanStep:
             "time_range",
             "country",
             "num_results",
+            "platforms",
         }
         self.parameters = {k: v for k, v in self.parameters.items() if k in allowed_keys}
 

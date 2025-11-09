@@ -60,19 +60,19 @@ SEARCH_PLAN_PROMPT = """你是事实核查搜索协调员。目标是在严格�
 
 约束：
 1. 仅可使用以下工具：{tool_list}
-2. 总步数 ≤ {max_steps}
+{mindspider_note}2. 总步数 ≤ {max_steps}
 3. 每一步必须说明目的、期望证据类型，以及何时停止
 4. 必须遵守时间/域名限制，不得调用未授权工具
 
 输出格式（合法 JSON 数组）：
 [
   {{
-    "tool": "exa_search|searx_search|social_seed",
+    "tool": "{tool_example}",
     "query": "搜索语句",
     "rationale": "目的/预期证据（≤40字）",
     "parameters": {{
       "include_domains": ["可选限定域名"],
-      "time_range": {{"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}}
+      "time_range": {{"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}}{platforms_hint}
     }}
   }}
 ]
@@ -112,6 +112,22 @@ SEARCH_EVALUATION_PROMPT = """你是事实核查搜索调度员，需要在约�
 }}
 
 禁止输出额外文本或 Markdown。
+"""
+
+CLAIM_ELEMENT_ENRICH_PROMPT = """你是事实核查助手，请从给定的单条主张中提取关键要素。
+
+【主张】
+{claim}
+
+请输出合法 JSON（不要使用 Markdown 代码块）：
+{{
+  "subject": "主体（若未知返回空字符串）",
+  "action": "事件或动作",
+  "value": "涉及的数值或空字符串",
+  "event_time": "事件发生时间或空字符串",
+  "claim_time": "主张发布时间或空字符串",
+  "location": "地点或空字符串"
+}}
 """
 
 
@@ -295,14 +311,29 @@ def get_search_plan_prompt(
     history: str,
     allowed_tools: str,
     max_steps: int,
+    mindspider_enabled: bool = False,
 ) -> str:
     """Build prompt guiding LLM to author constrained search plans."""
+    mindspider_note = (
+        "   - mindspider_search 面向 MindSpider 社媒线索库，可使用 parameters.platforms 指定平台 (xhs/dy/ks/...)\n"
+        if mindspider_enabled
+        else ""
+    )
+    tool_example = (
+        "exa_search|searx_search|social_seed|mindspider_search"
+        if mindspider_enabled
+        else "exa_search|searx_search|social_seed"
+    )
+    platforms_hint = '\n      "platforms": ["xhs", "dy"]' if mindspider_enabled else ""
     return SEARCH_PLAN_PROMPT.format(
         claim_summary=claim_summary,
         fingerprint_details=fingerprint_details or "暂无",
         history=history or "- 无历史记录",
         tool_list=allowed_tools,
         max_steps=max_steps,
+        mindspider_note=mindspider_note,
+        tool_example=tool_example,
+        platforms_hint=platforms_hint,
     )
 
 
@@ -368,6 +399,11 @@ def get_verdict_debate_prompt(
         supporting_evidence=supporting_evidence or "- 无明显支持证据",
         challenging_evidence=challenging_evidence or "- 无明显挑战证据",
     )
+
+
+def get_claim_element_enrich_prompt(claim: str) -> str:
+    """Prompt to enrich single-claim key elements."""
+    return CLAIM_ELEMENT_ENRICH_PROMPT.format(claim=claim)
 
 
 def get_citation_extractor_prompt(article_text: str) -> str:

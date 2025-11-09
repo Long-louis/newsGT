@@ -11,8 +11,8 @@ from src.config.prompts import get_search_plan_prompt
 
 class SearchPlanner:
     """Generates constrained search plans for claim verification."""
-
-    ALLOWED_TOOLS = "exa_search, searx_search, social_seed"
+    
+    BASE_ALLOWED_TOOLS = ["exa_search", "searx_search", "social_seed"]
     
     # Max steps per depth level
     MAX_STEPS = {
@@ -21,8 +21,13 @@ class SearchPlanner:
         "deep": 6,
     }
 
-    def __init__(self, llm: AzureChatOpenAI):
+    def __init__(self, llm: AzureChatOpenAI, *, enable_mindspider: bool = False):
         self.llm = llm
+        self.enable_mindspider = enable_mindspider
+        tools = list(self.BASE_ALLOWED_TOOLS)
+        if enable_mindspider:
+            tools.append("mindspider_search")
+        self.allowed_tools = ", ".join(tools)
 
     def build_plan(
         self,
@@ -59,8 +64,9 @@ class SearchPlanner:
                 claim_summary=claim_summary,
                 fingerprint_details=fingerprint_details,
                 history=history,
-                allowed_tools=self.ALLOWED_TOOLS,
+                allowed_tools=self.allowed_tools,
                 max_steps=max_steps,
+                mindspider_enabled=self.enable_mindspider,
             )
 
             logger.bind(component="search_planner", thread_id=thread_id or "na").debug(
@@ -161,6 +167,10 @@ class SearchPlanner:
         ]
 
 
-def create_search_planner(llm: AzureChatOpenAI) -> SearchPlanner:
+def create_search_planner(
+    llm: AzureChatOpenAI,
+    *,
+    enable_mindspider: bool = False,
+) -> SearchPlanner:
     """Factory function to create SearchPlanner."""
-    return SearchPlanner(llm)
+    return SearchPlanner(llm, enable_mindspider=enable_mindspider)

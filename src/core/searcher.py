@@ -6,9 +6,10 @@ from datetime import datetime, timedelta
 from langchain_openai import AzureChatOpenAI
 
 from src.config.prompts import get_citation_extractor_prompt
-from src.tools.exa_search import ExaSearchTool
-from src.tools.web_fetch import WebFetchTool
 from src.core.domain_selector import DomainSelector
+from src.tools.exa_search import ExaSearchTool
+from src.tools.mindspider_search import MindSpiderSearchTool
+from src.tools.web_fetch import WebFetchTool
 
 
 class SearchTrace:
@@ -55,11 +56,19 @@ class EnhancedSearcher:
         ],
     }
     
-    def __init__(self, llm: AzureChatOpenAI, sources_config: Dict[str, Any]):
+    def __init__(
+        self,
+        llm: AzureChatOpenAI,
+        sources_config: Dict[str, Any],
+        *,
+        enable_mindspider: bool = False,
+    ):
         self.llm = llm
         self.sources_config = sources_config
+        self.enable_mindspider = enable_mindspider
         self.exa_tool = ExaSearchTool()
         self.fetch_tool = WebFetchTool()
+        self.mindspider_tool = MindSpiderSearchTool() if enable_mindspider else None
         self.domain_selector = DomainSelector(llm, sources_config)
 
         self.all_whitelist_domains = self._extract_all_domains(sources_config)
@@ -334,6 +343,79 @@ class EnhancedSearcher:
         )
         
         return all_evidence
+
+    def mindspider_social_search(
+        self,
+        claim: str,
+        key_elements: Dict[str, Any],
+        *,
+        platforms: Optional[List[str]] = None,
+        num_results: int = 5,
+        trace: Optional[SearchTrace] = None,
+        thread_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        if not self.enable_mindspider or not self.mindspider_tool:
+            logger.bind(component="mindspider_search", thread_id=thread_id).debug(
+                "MindSpider social search disabled; returning empty result"
+            )
+            if trace:
+                trace.add_step(
+                    "MindSpider Social Search",
+                    claim,
+                    [],
+                    {
+                        "platforms": platforms or [],
+                        "results_count": 0,
+                        "disabled": True,
+                    },
+                )
+            return []
+
+        logger.bind(component="mindspider_search", thread_id=thread_id).info(
+            "Executing MindSpider social search claim='{}' platforms={} num_results={}",
+            claim[:80],
+            platforms,
+            num_results,
+        )
+        results = self.mindspider_tool.search(
+            claim=claim,
+            key_elements=key_elements,
+            num_results=num_results,
+            platforms=platforms,
+        )
+
+        if trace:
+            trace.add_step(
+                "MindSpider Social Search",
+                claim,
+                results,
+                {
+                    "platforms": platforms or [],
+                    "results_count": len(results),
+                },
+            )
+
+        return results
+
+    def mindspider_sentiment_search(
+        self,
+        claim: str,
+        key_elements: Dict[str, Any],
+        *,
+        platforms: Optional[List[str]] = None,
+        num_results: int = 5,
+        trace: Optional[SearchTrace] = None,
+        thread_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Backward compatible alias for legacy planner steps."""
+        return self.mindspider_social_search(
+            claim=claim,
+            key_elements=key_elements,
+            platforms=platforms,
+            num_results=num_results,
+            trace=trace,
+            thread_id=thread_id,
+        )
     
     def reverse_verification_search(
         self,
@@ -597,6 +679,15 @@ class EnhancedSearcher:
         return evidence
 
 
-def create_searcher(llm: AzureChatOpenAI, sources_config: Dict[str, Any]) -> EnhancedSearcher:
-    return EnhancedSearcher(llm, sources_config)
+def create_searcher(
+    llm: AzureChatOpenAI,
+    sources_config: Dict[str, Any],
+    *,
+    enable_mindspider: bool = False,
+) -> EnhancedSearcher:
+    return EnhancedSearcher(
+        llm,
+        sources_config,
+        enable_mindspider=enable_mindspider,
+    )
 

@@ -14,14 +14,21 @@ class EvidenceRanker:
     def __init__(self, llm: AzureChatOpenAI, sources_config: Dict[str, Any]):
         self.llm = llm
         self.sources_config = sources_config
-                # Build domain to tier mapping
+        # Build domain to tier mapping
         self.domain_to_tier = {}
         for tier_name, tier_config in sources_config.items():
             for domain in tier_config.get("domains", []):
-                self.domain_to_tier[domain] = {
-                    "tier": tier_name,
-                    "score": tier_config.get("score", 0.5)
-                }
+                # Handle both dict format (with 'url' field) and string format
+                if isinstance(domain, dict):
+                    domain_url = domain.get("url", "")
+                else:
+                    domain_url = str(domain)
+                
+                if domain_url:
+                    self.domain_to_tier[domain_url] = {
+                        "tier": tier_name,
+                        "score": tier_config.get("score", 0.5)
+                    }
     
     def rank_evidence(
         self,

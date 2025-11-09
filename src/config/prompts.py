@@ -228,3 +228,88 @@ def get_debunk_search_prompt(claim: str) -> str:
     """Get debunk search prompt"""
     return DEBUNK_SEARCH_PROMPT.format(claim=claim)
 
+
+DOMAIN_SELECTOR_PROMPT = """你是信息源选择专家。分析claim，推荐最相关的信息源类别。
+
+【Claim内容】
+{claim}
+
+【关键要素】
+- 主体：{subject}
+- 行为：{action}
+- 数值：{value}
+- 时间：{event_time}
+- 地点：{location}
+- 声明类型：{source_type}
+
+【可选类别】
+
+**主题类别**（必选1-2个）：
+- finance: 财经金融（证券、股票、银行、经济）
+- technology: 科技互联网（AI、软件、硬件、互联网）
+- health: 健康医疗（疾病、药品、医院、疫情）
+- politics: 政治时事（政府、政策、国际关系、选举）
+- science: 科学学术（研究、实验、学术发现）
+- environment: 环境气候（气候变化、污染、自然灾害）
+- business: 商业企业（公司、并购、市场、管理）
+- education: 教育（学校、政策、考试）
+- law: 法律司法（法规、判例、司法机关）
+- military: 军事国防（军队、武器、国防政策）
+
+**区域类别**（可选0-2个）：
+- usa: 美国相关内容
+- china: 中国相关内容
+- europe: 欧洲相关内容
+- asia: 亚洲其他国家
+- global: 全球性话题
+- russia: 俄罗斯相关
+- middle_east: 中东地区
+- latin_america: 拉美地区
+
+**信源性质**（建议选择，优先级从高到低）：
+- official: 官方机构（政府部门、监管机构）- 最权威
+- news_wire: 新闻通讯社 - 高可信度
+- mainstream: 主流媒体 - 一般可信
+- academic: 学术期刊 - 适用于科学类
+- industry: 行业专业媒体 - 适用于专业话题
+
+【输出要求】
+输出JSON格式（务必是合法JSON）：
+{{
+  "categories": ["类别1", "类别2", "类别3"],
+  "reasoning": "选择理由（说明为何选这些类别，50字内）"
+}}
+
+【选择原则】
+1. 主题类别必选1-2个（最相关的）
+2. 如果claim明确涉及某个国家/地区，必须选择对应区域类别
+3. 优先推荐official和news_wire（如适用）
+4. 总类别数控制在3-5个
+5. 如果是财报、监管文件等，务必包含finance+official
+6. 如果是药品批准、疫情等，务必包含health+official
+7. 如果是科研发现，务必包含science+academic
+
+请直接输出JSON，不要包含markdown代码块标记。
+"""
+
+
+def get_domain_selector_prompt(claim: str, key_elements: dict) -> str:
+    """Get domain selector prompt
+    
+    Args:
+        claim: The claim to verify
+        key_elements: Key elements extracted from claim
+        
+    Returns:
+        Formatted prompt string
+    """
+    return DOMAIN_SELECTOR_PROMPT.format(
+        claim=claim,
+        subject=key_elements.get("subject", "Unknown"),
+        action=key_elements.get("action", "Unknown"),
+        value=key_elements.get("value", "Unknown"),
+        event_time=key_elements.get("event_time", "Unknown"),
+        location=key_elements.get("location", "Unknown"),
+        source_type=key_elements.get("source_type", "Unknown")
+    )
+

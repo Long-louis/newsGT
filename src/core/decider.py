@@ -134,16 +134,16 @@ class VerdictDecider:
     ) -> Dict[str, Any]:
         """Rule-based fallback verdict"""
         
-        # Count tier1 and tier2 sources
-        tier1_count = sum(1 for e in evidence_list if "tier1" in e.get("tier", ""))
-        tier2_count = sum(1 for e in evidence_list if "tier2" in e.get("tier", ""))
-        high_tier_count = tier1_count + tier2_count
+        # Count official and news_wire sources
+        official_count = sum(1 for e in evidence_list if "official" in e.get("tier", ""))
+        news_wire_count = sum(1 for e in evidence_list if "news_wire" in e.get("tier", ""))
+        high_tier_count = official_count + news_wire_count
         
         # Check evidence quality
         high_score_count = sum(1 for e in evidence_list if e.get("score", 0) > 0.7)
         
         # Decide based on rules
-        if tier1_count >= 1 or high_tier_count >= 2:
+        if official_count >= 1 or high_tier_count >= 2:
             if high_score_count >= 2:
                 verdict = "supported"
                 confidence = 0.75

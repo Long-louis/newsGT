@@ -9,6 +9,7 @@ from src.config.settings import get_settings
 from src.config.prompts import get_searcher_prompt, get_citation_extractor_prompt
 from src.tools.exa_search import ExaSearchTool
 from src.tools.web_fetch import WebFetchTool
+from src.core.domain_selector import DomainSelector
 
 
 class SearchTrace:
@@ -46,14 +47,35 @@ class EnhancedSearcher:
         self.fetch_tool = WebFetchTool()
         self.trace = SearchTrace()
         
-        # Extract all whitelist domains
+        # Initialize DomainSelector for intelligent domain selection
+        self.domain_selector = DomainSelector(llm, sources_config)
+        
+        # Extract all whitelist domains (supports both old string format and new dict format)
         self.all_whitelist_domains = []
         for tier_config in sources_config.values():
-            self.all_whitelist_domains.extend(tier_config.get("domains", []))
+            domains = tier_config.get("domains", [])
+            for domain in domains:
+                if isinstance(domain, dict):
+                    self.all_whitelist_domains.append(domain.get("url", ""))
+                elif isinstance(domain, str):
+                    self.all_whitelist_domains.append(domain)
         
-        # Tier-specific domains
-        self.tier1_domains = sources_config.get("tier1_official", {}).get("domains", [])
-        self.tier2_domains = sources_config.get("tier2_wire", {}).get("domains", [])
+        # High-priority tier domains (supports both formats)
+        self.official_domains = []
+        official_config = sources_config.get("official", {}).get("domains", [])
+        for domain in official_config:
+            if isinstance(domain, dict):
+                self.official_domains.append(domain.get("url", ""))
+            elif isinstance(domain, str):
+                self.official_domains.append(domain)
+        
+        self.news_wire_domains = []
+        news_wire_config = sources_config.get("news_wire", {}).get("domains", [])
+        for domain in news_wire_config:
+            if isinstance(domain, dict):
+                self.news_wire_domains.append(domain.get("url", ""))
+            elif isinstance(domain, str):
+                self.news_wire_domains.append(domain)
     
     def search(
         self,
@@ -84,7 +106,7 @@ class EnhancedSearcher:
         }.get(depth, 4)
         
         # Step 1: Whitelist priority search
-        evidence_step1 = self._step1_whitelist_search(claim, key_elements)
+        evidence_step1 = self._step1_whitelist_search(claim, key_elements, thread_id)
         all_evidence.extend(evidence_step1)
         
         if max_steps >= 2:
@@ -107,12 +129,12 @@ class EnhancedSearcher:
         
         if max_steps >= 4:
             # Step 4: Cross-validation search
-            evidence_step4 = self._step4_cross_validation(claim, key_elements)
+            evidence_step4 = self._step4_cross_validation(claim, key_elements, thread_id)
             all_evidence.extend(evidence_step4)
         
         if max_steps >= 5:
             # Step 5: Reverse verification (debunking search)
-            evidence_step5 = self._step5_reverse_verification(claim)
+            evidence_step5 = self._step5_reverse_verification(claim, key_elements, thread_id)
             all_evidence.extend(evidence_step5)
         
         return {
@@ -124,7 +146,8 @@ class EnhancedSearcher:
     def _step1_whitelist_search(
         self,
         claim: str,
-        key_elements: Dict[str, str]
+        key_elements: Dict[str, str],
+        thread_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Step 1: Search with whitelist domain filtering"""
         
@@ -142,12 +165,20 @@ class EnhancedSearcher:
         time_str = event_time or claim_time or legacy_time
         time_range = self._extract_time_range(time_str)
         
-        # Search with whitelist
+        # Use DomainSelector to intelligently select relevant domains
+        selected_domains = self.domain_selector.select_domains(
+            claim=claim,
+            key_elements=key_elements,
+            max_domains=50,
+            thread_id=thread_id
+        )
+        
+        # Search with selected domains
         try:
             result_text = self.exa_tool._run(
                 query=query,
                 num_results=10,
-                include_domains=self.all_whitelist_domains[:50],  # Exa has domain limit
+                include_domains=selected_domains,
                 start_published_date=time_range.get("start"),
                 end_published_date=time_range.get("end")
             )
@@ -158,7 +189,7 @@ class EnhancedSearcher:
                 "Step 1: Whitelist Search",
                 query,
                 evidence,
-                {"domains": "whitelist", "time_range": time_range}
+                {"domains": f"{len(selected_domains)} selected domains", "time_range": time_range}
             )
             
             return evidence
@@ -208,7 +239,7 @@ class EnhancedSearcher:
                         org_results = self.exa_tool._run(
                             query=f"{org} {claim}",
                             num_results=5,
-                            include_domains=self.tier1_domains
+                            include_domains=self.official_domains
                         )
                         evidence = self._parse_search_results(org_results, "step2_citation")
                         new_evidence.extend(evidence)
@@ -244,7 +275,7 @@ class EnhancedSearcher:
             result_text = self.exa_tool._run(
                 query=query,
                 num_results=5,
-                include_domains=self.tier1_domains
+                include_domains=self.official_domains
             )
             
             evidence = self._parse_search_results(result_text, "step3_official")
@@ -252,7 +283,7 @@ class EnhancedSearcher:
                 "Step 3: Official Document Search",
                 query,
                 evidence,
-                {"domains": "tier1_only"}
+                {"domains": "official_only"}
             )
             
             return evidence
@@ -264,7 +295,8 @@ class EnhancedSearcher:
     def _step4_cross_validation(
         self,
         claim: str,
-        key_elements: Dict[str, str]
+        key_elements: Dict[str, str],
+        thread_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Step 4: Cross-validation with query variations"""
         
@@ -289,13 +321,21 @@ class EnhancedSearcher:
         if key_elements.get("subject") and time_str:
             variations.append(f"{key_elements['subject']} {time_str}")
         
+        # Use DomainSelector to intelligently select relevant domains
+        selected_domains = self.domain_selector.select_domains(
+            claim=claim,
+            key_elements=key_elements,
+            max_domains=50,
+            thread_id=thread_id
+        )
+        
         all_evidence = []
         for variant_query in variations[:2]:  # Limit to 2 variations
             try:
                 result_text = self.exa_tool._run(
                     query=variant_query,
                     num_results=5,
-                    include_domains=self.all_whitelist_domains[:50]
+                    include_domains=selected_domains
                 )
                 evidence = self._parse_search_results(result_text, "step4_crossval")
                 all_evidence.extend(evidence)
@@ -311,7 +351,12 @@ class EnhancedSearcher:
         
         return all_evidence
     
-    def _step5_reverse_verification(self, claim: str) -> List[Dict[str, Any]]:
+    def _step5_reverse_verification(
+        self,
+        claim: str,
+        key_elements: Dict[str, str],
+        thread_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         """Step 5: Search for debunking and corrections"""
         
         # Search queries for debunking
@@ -322,13 +367,21 @@ class EnhancedSearcher:
             f"{claim[:50]} debunk",
         ]
         
+        # Use DomainSelector to intelligently select relevant domains
+        selected_domains = self.domain_selector.select_domains(
+            claim=claim,
+            key_elements=key_elements,
+            max_domains=50,
+            thread_id=thread_id
+        )
+        
         all_evidence = []
         for query in debunk_queries:
             try:
                 result_text = self.exa_tool._run(
                     query=query,
                     num_results=3,
-                    include_domains=self.all_whitelist_domains[:50]
+                    include_domains=selected_domains
                 )
                 evidence = self._parse_search_results(result_text, "step5_debunk")
                 all_evidence.extend(evidence)
@@ -407,26 +460,26 @@ class EnhancedSearcher:
     def _sufficient_evidence(self, evidence: List[Dict[str, Any]]) -> bool:
         """Check if we have sufficient high-quality evidence to stop early"""
         
-        # Count tier1 and tier2 sources
+        # Count official and news_wire sources
         high_tier_count = 0
-        tier1_count = 0
+        official_count = 0
         
         for item in evidence:
             url = item.get("url", "")
             # Check domain tier
-            for domain in self.tier1_domains:
+            for domain in self.official_domains:
                 if domain in url:
-                    tier1_count += 1
+                    official_count += 1
                     high_tier_count += 1
                     break
             else:
-                for domain in self.tier2_domains:
+                for domain in self.news_wire_domains:
                     if domain in url:
                         high_tier_count += 1
                         break
         
-        # Criteria: 1 tier1 official source OR 2+ tier1/tier2 sources
-        return tier1_count >= 1 or high_tier_count >= 2
+        # Criteria: 1 official source OR 2+ official/news_wire sources
+        return official_count >= 1 or high_tier_count >= 2
 
 
 def create_searcher(llm: AzureChatOpenAI, sources_config: Dict[str, Any]) -> EnhancedSearcher:

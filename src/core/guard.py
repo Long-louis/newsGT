@@ -12,11 +12,29 @@ class EvidenceGuard:
                 # Build whitelist
         self.whitelist_domains = []
         for tier_config in sources_config.values():
-            self.whitelist_domains.extend(tier_config.get("domains", []))
+            domains = tier_config.get("domains", [])
+            for domain in domains:
+                if isinstance(domain, dict):
+                    self.whitelist_domains.append(domain.get("url", ""))
+                elif isinstance(domain, str):
+                    self.whitelist_domains.append(domain)
         
         # High-tier domains
-        self.tier1_domains = sources_config.get("tier1_official", {}).get("domains", [])
-        self.tier2_domains = sources_config.get("tier2_wire", {}).get("domains", [])
+        self.official_domains = []
+        official_config = sources_config.get("official", {}).get("domains", [])
+        for domain in official_config:
+            if isinstance(domain, dict):
+                self.official_domains.append(domain.get("url", ""))
+            elif isinstance(domain, str):
+                self.official_domains.append(domain)
+        
+        self.news_wire_domains = []
+        news_wire_config = sources_config.get("news_wire", {}).get("domains", [])
+        for domain in news_wire_config:
+            if isinstance(domain, dict):
+                self.news_wire_domains.append(domain.get("url", ""))
+            elif isinstance(domain, str):
+                self.news_wire_domains.append(domain)
     
     def validate_evidence(
         self,
@@ -58,7 +76,7 @@ class EvidenceGuard:
         # Check 2: Do we have minimum high-tier sources?
         high_tier_count = self._count_high_tier_sources(evidence_list)
         if high_tier_count < 1:
-            issues.append("Less than 1 high-tier (tier1/tier2) source")
+            issues.append("Less than 1 high-tier (official/news_wire) source")
         
         # Check 3: Are URLs accessible? (basic validation)
         invalid_urls = []
@@ -116,13 +134,13 @@ class EvidenceGuard:
         
         if verdict_type in ["supported", "contradicted"]:
             high_tier_count = self._count_high_tier_sources(evidence_list)
-            tier1_count = sum(1 for e in evidence_list if self._is_tier1(e.get("url", "")))
+            official_count = sum(1 for e in evidence_list if self._is_official(e.get("url", "")))
             
-            # Rule: Need 2+ high-tier OR 1+ tier1
-            if not (high_tier_count >= 2 or tier1_count >= 1):
+            # Rule: Need 2+ high-tier OR 1+ official
+            if not (high_tier_count >= 2 or official_count >= 1):
                 issues.append(
-                    f"Verdict '{verdict_type}' requires ≥2 high-tier sources or ≥1 tier1 source, "
-                    f"but found {high_tier_count} high-tier and {tier1_count} tier1"
+                    f"Verdict '{verdict_type}' requires ≥2 high-tier sources or ≥1 official source, "
+                    f"but found {high_tier_count} high-tier and {official_count} official"
                 )
         
         # Check 2: Key sources should be from evidence list
@@ -224,20 +242,20 @@ class EvidenceGuard:
         """Check if URL is from whitelist"""
         return any(domain in url for domain in self.whitelist_domains)
     
-    def _is_tier1(self, url: str) -> bool:
-        """Check if URL is tier1"""
-        return any(domain in url for domain in self.tier1_domains)
+    def _is_official(self, url: str) -> bool:
+        """Check if URL is from official sources"""
+        return any(domain in url for domain in self.official_domains)
     
-    def _is_tier2(self, url: str) -> bool:
-        """Check if URL is tier2"""
-        return any(domain in url for domain in self.tier2_domains)
+    def _is_news_wire(self, url: str) -> bool:
+        """Check if URL is from news_wire sources"""
+        return any(domain in url for domain in self.news_wire_domains)
     
     def _count_high_tier_sources(self, evidence_list: List[Dict[str, Any]]) -> int:
-        """Count tier1 and tier2 sources"""
+        """Count official and news_wire sources"""
         count = 0
         for evidence in evidence_list:
             url = evidence.get("url", "")
-            if self._is_tier1(url) or self._is_tier2(url):
+            if self._is_official(url) or self._is_news_wire(url):
                 count += 1
         return count
 

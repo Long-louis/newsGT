@@ -277,32 +277,46 @@ class FactCheckAgent:
             }
         
         # Count sources by tier
-        tier1_count = 0
-        tier2_count = 0
-        tier3_count = 0
+        official_count = 0
+        news_wire_count = 0
+        other_count = 0
         
-        tier1_domains = self.sources_config.get("tier1_official", {}).get("domains", [])
-        tier2_domains = self.sources_config.get("tier2_wire", {}).get("domains", [])
+        # Get domains from sources_config (supports new dict format)
+        official_domains = []
+        official_config = self.sources_config.get("official", {}).get("domains", [])
+        for domain in official_config:
+            if isinstance(domain, dict):
+                official_domains.append(domain.get("url", ""))
+            elif isinstance(domain, str):
+                official_domains.append(domain)
+        
+        news_wire_domains = []
+        news_wire_config = self.sources_config.get("news_wire", {}).get("domains", [])
+        for domain in news_wire_config:
+            if isinstance(domain, dict):
+                news_wire_domains.append(domain.get("url", ""))
+            elif isinstance(domain, str):
+                news_wire_domains.append(domain)
         
         key_sources = []
         for evidence in evidence_list[:5]:  # Top 5 from Exa (already ranked)
             url = evidence.get("url", "")
-            tier = "tier4_other"
+            tier = "other"
             
             # Determine tier
-            for domain in tier1_domains:
+            for domain in official_domains:
                 if domain in url:
-                    tier = "tier1_official"
-                    tier1_count += 1
+                    tier = "official"
+                    official_count += 1
                     break
             else:
-                for domain in tier2_domains:
+                for domain in news_wire_domains:
                     if domain in url:
-                        tier = "tier2_wire"
-                        tier2_count += 1
+                        tier = "news_wire"
+                        news_wire_count += 1
                         break
                 else:
-                    tier3_count += 1
+                    other_count += 1
             
             key_sources.append({
                 "url": url,
@@ -312,25 +326,25 @@ class FactCheckAgent:
             })
         
         # Determine verdict based on evidence quality
-        high_tier_count = tier1_count + tier2_count
+        high_tier_count = official_count + news_wire_count
         total_count = len(evidence_list)
         
         # Verdict logic:
-        # - Supported: ≥2 tier1/tier2 sources OR 1 tier1 official source
+        # - Supported: ≥2 official/news_wire sources OR 1 official source
         # - Unverified: <2 high-tier sources, but has some evidence
         # - Contradicted: Need to check for debunking (future enhancement)
         # - Disputed: Need to check for conflicting evidence (future enhancement)
         
-        if tier1_count >= 1 or high_tier_count >= 2:
+        if official_count >= 1 or high_tier_count >= 2:
             verdict = "supported"
-            confidence = min(0.9, 0.5 + (high_tier_count * 0.15) + (tier1_count * 0.1))
-            evidence_summary = f"找到{high_tier_count}个高可信度来源（tier1: {tier1_count}, tier2: {tier2_count}）"
-            reasoning = f"找到{high_tier_count}个高可信度来源支持此主张，其中{tier1_count}个为官方来源"
+            confidence = min(0.9, 0.5 + (high_tier_count * 0.15) + (official_count * 0.1))
+            evidence_summary = f"找到{high_tier_count}个高可信度来源（official: {official_count}, news_wire: {news_wire_count}）"
+            reasoning = f"找到{high_tier_count}个高可信度来源支持此主张，其中{official_count}个为官方来源"
         elif total_count >= 3:
             verdict = "unverified"
             confidence = 0.4
             evidence_summary = f"找到{total_count}个来源，但高可信度来源不足"
-            reasoning = f"找到{total_count}个相关来源，但高可信度来源（tier1/tier2）不足，无法充分验证"
+            reasoning = f"找到{total_count}个相关来源，但高可信度来源（official/news_wire）不足，无法充分验证"
         else:
             verdict = "unverified"
             confidence = 0.2

@@ -40,7 +40,8 @@ class DomainSelector:
         claim: str,
         key_elements: Dict[str, str],
         max_domains: int = 50,
-        thread_id: Optional[str] = None
+        thread_id: Optional[str] = None,
+        category_hints: Optional[Dict[str, Any]] = None,
     ) -> List[str]:
         """基于LLM推荐选择最相关的域名
         
@@ -62,12 +63,22 @@ class DomainSelector:
         
         try:
             # Step 1: LLM推荐类别
-            categories = self._llm_recommend_categories(claim, key_elements, thread_id)
+            categories = self._extract_hint_categories(key_elements, category_hints)
+            category_source = "hint" if categories else "llm"
+            if not categories:
+                categories = self._llm_recommend_categories(claim, key_elements, thread_id)
+            else:
+                logger.bind(component="domain_selector", thread_id=thread_id or "na").info(
+                    "{} Using pre-extracted categories: {}",
+                    thread_label,
+                    categories,
+                )
             
             logger.bind(component="domain_selector", thread_id=thread_id or "na").info(
-                "{} LLM recommended categories: {}",
+                "{} Selected categories (source={}): {}",
                 thread_label,
-                categories
+                category_source,
+                categories,
             )
             
             # Step 2: 映射类别到域名
@@ -102,6 +113,28 @@ class DomainSelector:
             )
             # 兜底策略：返回tier1+tier2全部域名
             return self._fallback_domains()[:max_domains]
+
+    def _extract_hint_categories(
+        self,
+        key_elements: Dict[str, str],
+        category_hints: Optional[Dict[str, Any]] = None,
+    ) -> List[str]:
+        """Collect pre-extracted categories from claim/key elements."""
+        candidates: List[str] = []
+        for source in (category_hints, key_elements.get("domain_categories")):
+            if not isinstance(source, dict):
+                continue
+            for field in ("topics", "regions"):
+                values = source.get(field)
+                if isinstance(values, str):
+                    values = [values]
+                if isinstance(values, list):
+                    for item in values:
+                        if isinstance(item, str):
+                            normalized = item.strip()
+                            if normalized and normalized not in candidates:
+                                candidates.append(normalized)
+        return candidates
     
     def _llm_recommend_categories(
         self,
@@ -125,8 +158,9 @@ class DomainSelector:
         prompt = get_domain_selector_prompt(claim, key_elements)
         
         logger.bind(component="domain_selector", thread_id=thread_id or "na").debug(
-            "Domain selector LLM prompt: {}",
-            prompt[:500]
+            "Domain selector LLM prompt (length={}): {}",
+            len(prompt),
+            prompt if len(prompt) <= 2000 else f"{prompt[:1000]}...\n[... {len(prompt) - 2000} characters omitted ...]\n...{prompt[-1000:]}"
         )
         
         # 调用LLM

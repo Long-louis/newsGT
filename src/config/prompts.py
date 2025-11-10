@@ -1,50 +1,51 @@
 """Prompt templates for fact-checking agents"""
 
 
-PLANNER_PROMPT = """你是事实核查规划器。任务：
-1. 从输入的长文本中提取所有"可验证的事实主张"（Claim）
-   - 将长文本分解为多个精简的、独立的、可验证的句子
-   - 每个 claim 应该是一个完整的、可独立验证的陈述
-   - 必须是具体的、可被证据支持或反驳的陈述
-   - 排除观点、评论、预测等主观内容
-   - claim 应该简洁明了（通常10-30字），包含关键事实信息
-   
-2. 为每个主张识别关键要素：
-   - 主体（谁）：人名、机构、公司
-   - 行为（做了什么）：事件、行动
-   - 数值（多少）：金额、数量、百分比
-   - 时间（何时）：
-     * event_time: 事件实际发生的时间（claim中描述的事件发生的时间）
-     * claim_time: 声明/发布时间（claim被提出或新闻发布的时间）
-     * 如果只有一个时间，优先作为event_time；如果无法区分，两个字段可以相同
-   - 地点（何处）：地理位置
-   
-3. 判断所需信源类型：官方文件、新闻报道、学术论文、财务报告
+PLANNER_PROMPT = """你是事实核查规划器。从输入文本中提取可验证的事实主张，并结构化输出。
 
-输入文本：
-{input_text}
+【任务】
+1. 提取可验证主张：将长文本分解为多个精简的、独立、可验证的句子（10-30字），排除观点和预测
+2. 识别关键要素：
+   - subject: 主体（人/机构/公司）
+   - action: 事件或行动
+   - value: 数值（金额/数量/百分比）
+   - event_time: 事件发生时间（优先具体日期）
+   - claim_time: 声明/发布时间（如无法区分，可与event_time相同）
+   - location: 地理位置，应为具体事件发生的地址，而非国家等抽象地址，如没有具体地址写Unknown
+3. 标注类别：
+   - topics（必选1-2个）: finance, technology, health, politics, science, environment, business, education, law, military
+   - regions（可选0-2个）: usa, china, europe, asia, global, russia, middle_east, latin_america
+   - **重要**：claim中明确提到的国家/地区必须包含对应区域类别（如"俄罗斯"→russia，"匈牙利"→europe）
+   - 可包含多个区域，例如：["europe", "russia"]
+4. 信源类型：official|news|academic|financial
 
-输出格式（JSON）：
+【输出格式（JSON数组）】
 [{{
-  "claim": "精简的可验证句子（从长文本中提取，10-30字）",
+  "claim": "精简的可验证句子",
   "key_elements": {{
     "subject": "主体名称",
     "action": "事件或行动",
     "value": "数值信息",
-    "event_time": "事件发生时间（如：2023年第四季度、2024-01-15）",
-    "claim_time": "声明/发布时间（如：2024年1月、2024-01-02）",
-    "location": "地点信息"
+    "event_time": "2023年第四季度|2024-01-15|Unknown",
+    "claim_time": "2024年1月|2024-01-02|Unknown",
+    "location": "地点信息|Unknown"
+  }},
+  "domain_categories": {{
+    "topics": ["主题1", "主题2"],
+    "regions": ["区域1", "区域2"]
   }},
   "source_type": "official|news|academic|financial"
 }}]
 
-注意：
-- claim 字段应该是精简的、完整的句子，可以直接用于搜索
-- 如果输入文本很长，需要将其分解为多个独立的 claim
-- event_time 和 claim_time 都应该尽可能精确（优先使用具体日期，其次时间范围）
-- 如果只有一个时间信息，同时填入 event_time 和 claim_time
-- 如果无法确定时间，使用 "Unknown"
-- 每个主张应该独立可验证
+【注意事项】
+- claim必须是完整、可独立验证的句子，可直接用于搜索
+- 长文本需分解为多个独立claim
+- 时间优先具体日期，其次时间范围，无法确定用"Unknown"
+- topics和regions必须是数组，无匹配返回空数组
+- regions需包含claim中提到的所有相关国家/地区（最多2个）
+
+【输入文本】
+{input_text}
 """
 
 SEARCH_PLAN_PROMPT = """你是事实核查搜索协调员。目标是在严格约束下规划高效的证据检索。
@@ -81,6 +82,51 @@ SEARCH_PLAN_PROMPT = """你是事实核查搜索协调员。目标是在严格�
 - 如果认为无需继续搜索，可以返回空数组
 - 未知字段或额外说明一律省略
 - rationale 应直接点出本步希望验证的关键事实
+- **时间范围设置规则（重要）**：
+  * 只有在claim中明确提到具体日期或时间范围时（如"2023年1月"、"2024-01-15"、"2023年第一季度"），才设置time_range
+  * 如果时间信息不明确或为相对时间（如"一年"、"最近"、"去年"、"几个月前"、"Unknown"），**必须省略time_range字段**，不要凭空虚造时间范围
+  * 如果无法确定具体时间，parameters中不应包含time_range字段
+"""
+
+RESULT_QUALITY_EVALUATION_PROMPT = """你是事实核查结果评估专家。评估当前搜索结果的质量和可用性。
+
+【主张摘要】
+{claim_summary}
+
+【搜索结果摘要】
+{evidence_summary}
+
+【证据统计】
+{metric_lines}
+
+【新增证据样本】
+{new_evidence_samples}
+
+评估维度：
+1. **相关性**：搜索结果是否与主张直接相关
+2. **权威性**：来源是否可信（官方、新闻通讯社优先）
+3. **充分性**：证据数量是否足够验证主张
+4. **独立性**：是否满足双证据规则（至少两家独立来源或一份官方原件）
+5. **时效性**：证据发布时间是否与事件时间匹配
+6. **官方性**：是否已经找到官方出处；若缺失，提出补救策略
+
+输出合法 JSON：
+{{
+  "is_usable": true/false,
+  "quality_score": 0.0-1.0,
+  "strengths": ["优势1", "优势2"],
+  "weaknesses": ["不足1", "不足2"],
+  "recommendation": "继续搜索|扩展搜索|停止搜索",
+  "reasoning": "评估理由（≤100字）",
+  "official_sources_needed": true/false,
+  "follow_up_queries": ["建议的查询语句1", "查询语句2"],
+  "parameter_tweaks": ["限定域名或时间范围建议（如需）"]
+}}
+
+注意：
+- is_usable: 当前结果是否可用于生成初步裁决
+- quality_score: 综合质量评分（0-1）
+- recommendation: 建议的下一步行动
 """
 
 SEARCH_EVALUATION_PROMPT = """你是事实核查搜索调度员，需要在约束内决定下一步动作。
@@ -94,11 +140,15 @@ SEARCH_EVALUATION_PROMPT = """你是事实核查搜索调度员，需要在约�
 【历史决策】
 {history}
 
+【结果质量评估】
+{quality_evaluation}
+
 约束守则：
-- 优先满足“双证据规则”：至少两家独立来源或一份官方原件
+- 优先满足"双证据规则"：至少两家独立来源或一份官方原件
 - 总轮次 ≤ {max_rounds}，当前轮次 {current_round}
 - 若连续两轮无新增证据，应倾向于终止
 - 如发生严重错误或触及时间预算，应收敛为 finalize
+- 参考结果质量评估的建议
 
 候选动作：
 - continue：保持当前搜索方向，再执行剩余计划
@@ -112,6 +162,44 @@ SEARCH_EVALUATION_PROMPT = """你是事实核查搜索调度员，需要在约�
 }}
 
 禁止输出额外文本或 Markdown。
+"""
+
+SOURCE_ASSESSMENT_PROMPT = """你是事实核查信源分类专家。请根据 sources.json 的分类体系，为下面搜索结果中出现的域名给出可信度判断，并建议是否应写入对应的分类。
+
+【主张】
+{claim}
+
+【可用信源分类】
+{category_overview}
+
+【待评估搜索结果】
+{results_block}
+
+要求：
+1. 分类名称必须取自上面的 sources.json 分类键（如 official、news_wire、mainstream、specialized 等）；若不适合任何分类，请使用 "other"。
+2. 仅处理本次搜索中出现的新域名，避免重复输出。
+3. 只有当域名具备较高或中等可信度（confidence 为 high 或 medium）时才建议写入 trusted_domains；明显不可靠的域名写入 avoid_domains 并给出理由。
+4. 每个域名需给出推荐分类、可信度（high|medium|low）、简要理由，可选字段包括 region（如 usa、china、global 等）与 display_name。
+
+输出合法 JSON（禁止 Markdown 代码块）：
+{{
+  "trusted_domains": [
+    {{
+      "domain": "cnn.com",
+      "category": "mainstream",
+      "confidence": "high",
+      "reason": "国际主流新闻媒体，可信度高",
+      "region": "usa",
+      "display_name": "CNN"
+    }}
+  ],
+  "avoid_domains": [
+    {{
+      "domain": "rumor-site.com",
+      "reason": "缺乏背景或为已知谣言源"
+    }}
+  ]
+}}
 """
 
 CLAIM_ELEMENT_ENRICH_PROMPT = """你是事实核查助手，请从给定的单条主张中提取关键要素。
@@ -152,6 +240,10 @@ SEARCHER_PROMPT_TEMPLATE = """当前搜索步骤：{step_name}
   "time_range": {{"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}},
   "expected_sources": ["期望找到的来源类型"]
 }}
+
+重要：time_range字段设置规则：
+- 只有在claim中明确提到具体日期或时间范围时（如"2023年1月"、"2024-01-15"），才设置time_range
+- 如果时间信息不明确或为相对时间（如"一年"、"最近"、"Unknown"），**必须省略time_range字段**，不要凭空虚造
 """
 
 
@@ -314,17 +406,14 @@ def get_search_plan_prompt(
     mindspider_enabled: bool = False,
 ) -> str:
     """Build prompt guiding LLM to author constrained search plans."""
-    mindspider_note = (
-        "   - mindspider_search 面向 MindSpider 社媒线索库，可使用 parameters.platforms 指定平台 (xhs/dy/ks/...)\n"
-        if mindspider_enabled
-        else ""
-    )
-    tool_example = (
-        "exa_search|searx_search|social_seed|mindspider_search"
-        if mindspider_enabled
-        else "exa_search|searx_search|social_seed"
-    )
-    platforms_hint = '\n      "platforms": ["xhs", "dy"]' if mindspider_enabled else ""
+    mindspider_note = ""
+    if mindspider_enabled:
+        mindspider_note = (
+            "   - mindspider_search 仅在深度检索 (deep) 时使用，用于拉取中文社交媒体平台的在地信源\n"
+        )
+    tools = [tool.strip() for tool in allowed_tools.split(",") if tool.strip()] if allowed_tools else []
+    tool_example = tools[0] if tools else "exa_search"
+    platforms_hint = ""
     return SEARCH_PLAN_PROMPT.format(
         claim_summary=claim_summary,
         fingerprint_details=fingerprint_details or "暂无",
@@ -337,12 +426,28 @@ def get_search_plan_prompt(
     )
 
 
+def get_result_quality_evaluation_prompt(
+    claim_summary: str,
+    evidence_summary: str,
+    metric_lines: str,
+    new_evidence_samples: str,
+) -> str:
+    """Prompt template for LLM evaluating search result quality."""
+    return RESULT_QUALITY_EVALUATION_PROMPT.format(
+        claim_summary=claim_summary,
+        evidence_summary=evidence_summary or "暂无搜索结果",
+        metric_lines=metric_lines or "- 暂无指标",
+        new_evidence_samples=new_evidence_samples or "- 无新增证据",
+    )
+
+
 def get_search_evaluation_prompt(
     claim_summary: str,
     metric_lines: str,
     history: str,
     max_rounds: int,
     current_round: int,
+    quality_evaluation: str = "",
 ) -> str:
     """Prompt template for LLM deciding next search action."""
     return SEARCH_EVALUATION_PROMPT.format(
@@ -351,6 +456,7 @@ def get_search_evaluation_prompt(
         history=history or "- 无历史决策",
         max_rounds=max_rounds,
         current_round=current_round,
+        quality_evaluation=quality_evaluation or "- 未进行质量评估",
     )
 
 
@@ -361,6 +467,19 @@ def get_searcher_prompt(step_name: str, claim: str, key_elements: dict, previous
         claim=claim,
         key_elements=key_elements,
         previous_findings=previous_findings
+    )
+
+
+def get_source_assessment_prompt(
+    claim: str,
+    results_block: str,
+    category_overview: str,
+) -> str:
+    """Prompt template for LLM assessing source credibility."""
+    return SOURCE_ASSESSMENT_PROMPT.format(
+        claim=claim or "未知主张",
+        category_overview=category_overview or "- 暂无分类摘要",
+        results_block=results_block or "暂无搜索结果",
     )
 
 

@@ -231,6 +231,13 @@ class ClaimInitializer:
             if normalized and normalized not in topics:
                 topics.append(normalized)
 
+        domain_categories = key_elements.get("domain_categories")
+        if isinstance(domain_categories, dict):
+            for candidate in self._listify(domain_categories.get("topics")):
+                normalized = self._safe_str(candidate)
+                if normalized and normalized not in topics:
+                    topics.append(normalized)
+
         source_candidates = [
             claim_info.get("source_type"),
             key_elements.get("source_type"),

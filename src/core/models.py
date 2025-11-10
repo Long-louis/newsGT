@@ -33,10 +33,16 @@ class ClaimFingerprint:
             parts.append(", ".join(self.entities))
         if self.event_type:
             parts.append(self.event_type)
-        if self.numeric_value:
-            parts.append(f"value={self.numeric_value}")
-        if self.timeframe:
-            parts.append(f"timeframe={self.timeframe}")
+        numeric_value = (
+            str(self.numeric_value).strip() if self.numeric_value is not None else ""
+        )
+        if numeric_value and numeric_value.lower() != "unknown":
+            parts.append(f"数值: {numeric_value}")
+        timeframe = (
+            str(self.timeframe).strip() if self.timeframe is not None else ""
+        )
+        if timeframe and timeframe.lower() != "unknown":
+            parts.append(f"时间: {timeframe}")
         return f"{self.text} | " + "; ".join(parts) if parts else self.text
 
 

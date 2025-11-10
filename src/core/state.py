@@ -68,6 +68,7 @@ class ClaimVerificationState(TypedDict, total=False):
     new_evidence_cards: List[EvidenceCard]
     search_errors: List[str]
     evaluation_metrics: Dict[str, Any]
+    result_quality_evaluation: Dict[str, Any]
     last_new_evidence_count: int
     debate_transcript: List[Dict[str, Any]]
     verdict_payload: Dict[str, Any]
@@ -76,6 +77,8 @@ class ClaimVerificationState(TypedDict, total=False):
     next_action: str
     validation_outcome: str
     validation_notes: str
+    dynamic_trusted_domains: List[str]
+    source_assessment_notes: List[Dict[str, Any]]
 
     # Intermediate artifacts
     search_result: Dict[str, Any]

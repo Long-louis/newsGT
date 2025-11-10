@@ -52,8 +52,9 @@ class VerdictDecider:
         # Get LLM decision
         prompt = get_decider_prompt(claim, evidence_text, search_trace)
         logger.bind(component="decider", thread_id=thread_id or "na").debug(
-            "Decider prompt: {}",
-            prompt[:4000],
+            "Decider prompt (length={}): {}",
+            len(prompt),
+            prompt if len(prompt) <= 4000 else f"{prompt[:2000]}...\n[... {len(prompt) - 4000} characters omitted ...]\n...{prompt[-2000:]}"
         )
         
         try:

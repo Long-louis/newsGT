@@ -65,7 +65,8 @@ class ClaimPlanner:
             valid_claims = []
             for claim in claims:
                 if self._validate_claim(claim):
-                    valid_claims.append(claim)
+                    normalized = self._normalize_domain_categories(claim)
+                    valid_claims.append(normalized)
                 else:
                     logger.bind(component="planner", thread_id=thread_id or "na").debug(
                         "Dropped invalid claim structure: {}",
@@ -125,6 +126,41 @@ class ClaimPlanner:
             return False
         
         return True
+    
+    def _normalize_domain_categories(self, claim: Dict[str, Any]) -> Dict[str, Any]:
+        """Ensure domain category hints are consistently structured."""
+        domain_categories = claim.get("domain_categories")
+        if not isinstance(domain_categories, dict):
+            domain_categories = {}
+        
+        topics = self._normalize_category_list(domain_categories.get("topics"))
+        regions = self._normalize_category_list(domain_categories.get("regions"))
+        
+        normalized_categories = {
+            "topics": topics[:2],
+            "regions": regions[:2],
+        }
+        claim["domain_categories"] = normalized_categories
+        
+        key_elements = claim.get("key_elements") or {}
+        if isinstance(key_elements, dict):
+            key_elements.setdefault("domain_categories", normalized_categories)
+            claim["key_elements"] = key_elements
+        
+        return claim
+    
+    def _normalize_category_list(self, value: Any) -> List[str]:
+        """Normalize category list values to a cleaned list of strings."""
+        items: List[str] = []
+        if isinstance(value, str):
+            value = [value]
+        if isinstance(value, list):
+            for entry in value:
+                if isinstance(entry, str):
+                    cleaned = entry.strip()
+                    if cleaned and cleaned not in items:
+                        items.append(cleaned)
+        return items
     
     def prioritize_claims(self, claims: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """

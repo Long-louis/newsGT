@@ -1,12 +1,16 @@
 """Enhanced multi-step search strategy for fact checking"""
 
 import json
-from typing import List, Dict, Any, Optional
+import re
 from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
 from langchain_openai import AzureChatOpenAI
+from loguru import logger
 
 from src.config.prompts import get_citation_extractor_prompt
 from src.core.domain_selector import DomainSelector
+from src.tools.bocha_search import BochaSearchTool
 from src.tools.exa_search import ExaSearchTool
 from src.tools.mindspider_search import MindSpiderSearchTool
 from src.tools.web_fetch import WebFetchTool
@@ -43,6 +47,7 @@ class EnhancedSearcher:
     STEP_OFFICIAL = "official_documents"
     STEP_CROSS_VALIDATION = "cross_validation"
     STEP_REVERSE = "reverse_verification"
+    STEP_SOCIAL = "social_media"
 
     SEARCH_PLANS = {
         "quick": [STEP_WHITELIST, STEP_TIMELINE],
@@ -52,6 +57,7 @@ class EnhancedSearcher:
             STEP_TIMELINE,
             STEP_OFFICIAL,
             STEP_CROSS_VALIDATION,
+            STEP_SOCIAL,
             STEP_REVERSE,
         ],
     }
@@ -67,6 +73,7 @@ class EnhancedSearcher:
         self.sources_config = sources_config
         self.enable_mindspider = enable_mindspider
         self.exa_tool = ExaSearchTool()
+        self.bocha_tool = BochaSearchTool()
         self.fetch_tool = WebFetchTool()
         self.mindspider_tool = MindSpiderSearchTool() if enable_mindspider else None
         self.domain_selector = DomainSelector(llm, sources_config)
@@ -95,16 +102,25 @@ class EnhancedSearcher:
     def search(
         self,
         claim: str,
-        key_elements: Dict[str, str],
+        key_elements: Dict[str, Any],
         depth: str = "standard",
         thread_id: Optional[str] = None,
     ) -> Dict[str, Any]:
+        logger.bind(component="searcher", thread_id=thread_id).info(
+            "🔍 Starting search: claim='{}' depth={}",
+            claim[:100],
+            depth,
+        )
         trace = SearchTrace()
         aggregated_evidence: List[Dict[str, Any]] = []
         plan = self.build_search_plan(depth)
         early_stop = False
 
         for step_name in plan:
+            logger.bind(component="searcher", thread_id=thread_id).info(
+                "🔎 Running search step: {}",
+                step_name,
+            )
             new_evidence = self._run_search_step(
                 step_name=step_name,
                 claim=claim,
@@ -113,12 +129,25 @@ class EnhancedSearcher:
                 trace=trace,
                 thread_id=thread_id,
             )
+            logger.bind(component="searcher", thread_id=thread_id).info(
+                "✅ Search step completed: {} found {} results",
+                step_name,
+                len(new_evidence),
+            )
             aggregated_evidence = self._merge_evidence_lists(aggregated_evidence, new_evidence)
 
             if self.has_sufficient_evidence(aggregated_evidence) and step_name != self.STEP_REVERSE:
                 early_stop = True
+                logger.bind(component="searcher", thread_id=thread_id).info(
+                    "⏹️ Early stop triggered: sufficient evidence found"
+                )
                 break
         
+        logger.bind(component="searcher", thread_id=thread_id).info(
+            "🏁 Search completed: total_evidence={} early_stop={}",
+            len(aggregated_evidence),
+            early_stop,
+        )
         return {
             "evidence": aggregated_evidence,
             "trace": trace,
@@ -131,22 +160,34 @@ class EnhancedSearcher:
     def whitelist_search(
         self,
         claim: str,
-        key_elements: Dict[str, str],
+        key_elements: Dict[str, Any],
         *,
+        source_type: Optional[str] = None,
+        providers_override: Optional[List[str]] = None,
         include_domains: Optional[List[str]] = None,
         time_range: Optional[Dict[str, Optional[str]]] = None,
         num_results: int = 10,
         trace: Optional[SearchTrace] = None,
         thread_id: Optional[str] = None,
+        enforce_domain_filter: bool = True,
+        dynamic_domains: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         query = claim
 
         event_time = key_elements.get("event_time", "")
         claim_time = key_elements.get("claim_time", "")
         legacy_time = key_elements.get("time", "")
-        inferred_range = time_range or self._extract_time_range(event_time or claim_time or legacy_time)
+        inferred_range = time_range or self._extract_time_range(
+            event_time or claim_time or legacy_time
+        )
 
-        # Allow planner-provided domains to override automatic selection
+        # Allow planner-provided domains to override automatic selection (Exa only)
+        dynamic_domains = [
+            domain.strip()
+            for domain in (dynamic_domains or [])
+            if isinstance(domain, str) and domain.strip()
+        ]
+
         selected_domains = include_domains or self._select_domains(
             claim=claim,
             key_elements=key_elements,
@@ -154,38 +195,139 @@ class EnhancedSearcher:
             fallback=self.all_whitelist_domains,
             limit=50,
         )
+        if dynamic_domains:
+            selected_domains = self._merge_domain_lists(dynamic_domains, selected_domains)
         if not selected_domains:
             selected_domains = self.all_whitelist_domains
 
-        try:
-            result_text = self.exa_tool._run(
-                query=query,
-                num_results=num_results,
-                include_domains=selected_domains,
-                start_published_date=inferred_range.get("start") if inferred_range else None,
-                end_published_date=inferred_range.get("end") if inferred_range else None,
+        if enforce_domain_filter:
+            filtered_domains = selected_domains or None
+        else:
+            filtered_domains = None
+
+        if providers_override:
+            providers = [
+                provider.lower()
+                for provider in providers_override
+                if isinstance(provider, str) and provider.strip()
+            ]
+        else:
+            providers = self._determine_search_providers(
+                claim=claim,
+                key_elements=key_elements,
+                source_type=source_type,
             )
-            evidence = self._parse_search_results(result_text, self.STEP_WHITELIST)
-            if trace:
-                trace.add_step(
-                    "Whitelist Search",
-                query,
-                evidence,
-                    {
-                        "domains": f"{len(selected_domains)} selected domains",
-                        "time_range": time_range,
-                    },
-            )
-            return evidence
-        except Exception as err:  # pragma: no cover - network errors
-            if trace:
-                trace.add_step(
-                    "Whitelist Search",
-                    query,
-                    [],
-                    {"error": str(err)},
+
+        if not providers:
+            providers = ["exa"]
+
+        aggregated: List[Dict[str, Any]] = []
+        provider_counts: Dict[str, int] = {}
+        provider_errors: Dict[str, str] = {}
+
+        for provider in providers:
+            try:
+                display_query = (
+                    query.replace("\n", " ") if isinstance(query, str) else str(query)
                 )
-            return []
+                logger.bind(component="searcher", thread_id=thread_id).debug(
+                    "🔎 Running whitelist search with provider: {} query='{}'",
+                    provider,
+                    display_query,
+                )
+                if provider == "exa":
+                    result_text = self.exa_tool._run(
+                        query=query,
+                        num_results=num_results,
+                        include_domains=filtered_domains,
+                        start_published_date=inferred_range.get("start")
+                        if inferred_range
+                        else None,
+                        end_published_date=inferred_range.get("end")
+                        if inferred_range
+                        else None,
+                    )
+                    if result_text.startswith("Error"):
+                        provider_errors[provider] = result_text
+                        evidence = []
+                        logger.bind(component="searcher", thread_id=thread_id).warning(
+                            "⚠️ Exa search error: {}",
+                            result_text[:100],
+                        )
+                    else:
+                        evidence = self._parse_search_results(
+                            result_text,
+                            self.STEP_WHITELIST,
+                            provider,
+                        )
+                        logger.bind(component="searcher", thread_id=thread_id).debug(
+                            "✅ Exa search completed: found {} results",
+                            len(evidence),
+                        )
+                elif provider == "bocha":
+                    result_text = self.bocha_tool._run(
+                        query=query,
+                        count=num_results,
+                    )
+                    if result_text.startswith(("Error", "Bocha search failed", "Bocha Web Search is not configured")):
+                        provider_errors[provider] = result_text
+                        evidence = []
+                        logger.bind(component="searcher", thread_id=thread_id).warning(
+                            "⚠️ Bocha search error: {}",
+                            result_text[:100],
+                        )
+                    else:
+                        evidence = self._parse_search_results(
+                            result_text,
+                            self.STEP_WHITELIST,
+                            provider,
+                        )
+                        logger.bind(component="searcher", thread_id=thread_id).debug(
+                            "✅ Bocha search completed: found {} results",
+                            len(evidence),
+                        )
+                else:
+                    continue
+
+                provider_counts[provider] = len(evidence)
+                aggregated = self._merge_evidence_lists(aggregated, evidence)
+            except Exception as err:  # pragma: no cover - network errors
+                provider_errors[provider] = str(err)
+                logger.bind(component="searcher", thread_id=thread_id).error(
+                    "❌ Provider {} search exception: {}",
+                    provider,
+                    str(err),
+                )
+
+        if trace:
+            trace.add_step(
+                "Whitelist Search",
+                query,
+                aggregated,
+                {
+                    "providers": providers,
+                    "provider_counts": provider_counts,
+                    "errors": provider_errors,
+                    "domains": f"{len(filtered_domains or [])} filtered domains"
+                    if filtered_domains
+                    else "all domains",
+                    "time_range": time_range,
+                    "filter_mode": "strict" if enforce_domain_filter else "open",
+                },
+            )
+
+        logger.bind(component="searcher", thread_id=thread_id).info(
+            "📋 Whitelist search completed: query='{}' providers={} total_results={} provider_counts={} errors={} filter_mode={} dynamic_domains={}",
+            query[:80],
+            providers,
+            len(aggregated),
+            provider_counts,
+            list(provider_errors.keys()) if provider_errors else [],
+            "strict" if enforce_domain_filter else "open",
+            dynamic_domains[:5] if dynamic_domains else [],
+            )
+
+        return aggregated
     
     def timeline_backtrack_search(
         self,
@@ -197,6 +339,9 @@ class EnhancedSearcher:
         max_articles: int = 3,
     ) -> List[Dict[str, Any]]:
         if not previous_evidence:
+            logger.bind(component="searcher", thread_id=thread_id).info(
+                "⏰ Timeline backtrack skipped: no previous evidence"
+            )
             if trace:
                 trace.add_step(
                     "Timeline Backtrack",
@@ -235,7 +380,9 @@ class EnhancedSearcher:
                             include_domains=domains,
                         )
                         evidence = self._parse_search_results(
-                            org_results, self.STEP_TIMELINE
+                            org_results,
+                            self.STEP_TIMELINE,
+                            "exa",
                         )
                         new_evidence.extend(evidence)
                 except json.JSONDecodeError:
@@ -249,6 +396,12 @@ class EnhancedSearcher:
             f"Analyzed {len(earliest_articles)} earliest articles",
             new_evidence,
                 {"earliest_dates": [a.get("published_date") for a in earliest_articles]},
+        )
+        
+        logger.bind(component="searcher", thread_id=thread_id).info(
+            "⏰ Timeline backtrack completed: analyzed_articles={} found_results={}",
+            len(earliest_articles),
+            len(new_evidence),
         )
         
         return new_evidence
@@ -271,7 +424,11 @@ class EnhancedSearcher:
                 num_results=num_results,
                 include_domains=domains,
             )
-            evidence = self._parse_search_results(result_text, self.STEP_OFFICIAL)
+            evidence = self._parse_search_results(
+                result_text,
+                self.STEP_OFFICIAL,
+                "exa",
+            )
             if trace:
                 trace.add_step(
                     "Official Document Search",
@@ -279,8 +436,18 @@ class EnhancedSearcher:
                 evidence,
                     {"domains": "official_only"},
             )
+            logger.bind(component="searcher", thread_id=thread_id).info(
+                "📄 Official document search completed: query='{}' found_results={}",
+                query[:80],
+                len(evidence),
+            )
             return evidence
         except Exception as err:  # pragma: no cover
+            logger.bind(component="searcher", thread_id=thread_id).warning(
+                "⚠️ Official document search failed: query='{}' error={}",
+                query[:80],
+                str(err),
+            )
             if trace:
                 trace.add_step(
                     "Official Document Search",
@@ -293,7 +460,7 @@ class EnhancedSearcher:
     def cross_validation_search(
         self,
         claim: str,
-        key_elements: Dict[str, str],
+        key_elements: Dict[str, Any],
         *,
         include_domains: Optional[List[str]] = None,
         num_results: int = 5,
@@ -328,7 +495,9 @@ class EnhancedSearcher:
                     include_domains=selected_domains,
                 )
                 evidence = self._parse_search_results(
-                    result_text, self.STEP_CROSS_VALIDATION
+                    result_text,
+                    self.STEP_CROSS_VALIDATION,
+                    "exa",
                 )
                 all_evidence.extend(evidence)
             except Exception:
@@ -340,6 +509,12 @@ class EnhancedSearcher:
                 f"Tested {min(len(variations), max_variations)} keyword variations",
             all_evidence,
                 {"variations": variations[:max_variations]},
+        )
+        
+        logger.bind(component="searcher", thread_id=thread_id).info(
+            "🔀 Cross validation search completed: variations_tested={} found_results={}",
+            min(len(variations), max_variations),
+            len(all_evidence),
         )
         
         return all_evidence
@@ -451,7 +626,11 @@ class EnhancedSearcher:
                     num_results=num_results,
                     include_domains=selected_domains,
                 )
-                evidence = self._parse_search_results(result_text, self.STEP_REVERSE)
+                evidence = self._parse_search_results(
+                    result_text,
+                    self.STEP_REVERSE,
+                    "exa",
+                )
                 all_evidence.extend(evidence)
             except Exception:
                 continue
@@ -462,6 +641,12 @@ class EnhancedSearcher:
             "Searched for debunking/corrections",
             all_evidence,
                 {"queries": debunk_queries},
+            )
+        
+        logger.bind(component="searcher", thread_id=thread_id).info(
+            "🔄 Reverse verification search completed: queries_tested={} found_results={}",
+            len(debunk_queries),
+            len(all_evidence),
         )
         
         return all_evidence
@@ -469,11 +654,51 @@ class EnhancedSearcher:
     # ------------------------------------------------------------------ #
     # Helpers
     # ------------------------------------------------------------------ #
+    def _determine_search_providers(
+        self,
+        claim: str,
+        key_elements: Dict[str, Any],
+        source_type: Optional[str] = None,
+    ) -> List[str]:
+        """Select search providers based on language and claim type."""
+        normalized_source = (source_type or key_elements.get("source_type") or "").lower()
+        is_news_context = normalized_source in {"", "news", "news_wire", "media"}
+
+        domain_categories = key_elements.get("domain_categories")
+        region_hints: List[str] = []
+        if isinstance(domain_categories, dict):
+            regions = domain_categories.get("regions")
+            if isinstance(regions, str):
+                regions = [regions]
+            if isinstance(regions, list):
+                region_hints = [
+                    str(item).strip().lower()
+                    for item in regions
+                    if isinstance(item, str) and item.strip()
+                ]
+
+        providers: List[str] = []
+        has_china = "china" in region_hints
+        has_global = "global" in region_hints
+
+        if has_china:
+            providers.append("bocha")
+            if has_global:
+                providers.append("exa")
+        else:
+            providers.append("exa")
+
+        if not providers:
+            providers.append("exa")
+
+        # Preserve order while removing duplicates
+        return list(dict.fromkeys(providers))
+
     def _run_search_step(
         self,
         step_name: str,
         claim: str,
-        key_elements: Dict[str, str],
+        key_elements: Dict[str, Any],
         aggregated_evidence: List[Dict[str, Any]],
         trace: SearchTrace,
         thread_id: Optional[str],
@@ -482,6 +707,7 @@ class EnhancedSearcher:
             return self.whitelist_search(
                 claim,
                 key_elements,
+                source_type=key_elements.get("source_type"),
                 num_results=self._dynamic_result_count(
                     base=10,
                     aggregated_evidence=aggregated_evidence,
@@ -510,6 +736,14 @@ class EnhancedSearcher:
                 key_elements,
                 num_results=7 if high_tier < 2 else 4,
                 max_variations=3 if high_tier == 0 else 2,
+                trace=trace,
+                thread_id=thread_id,
+            )
+        if step_name == self.STEP_SOCIAL:
+            return self.mindspider_social_search(
+                claim,
+                key_elements,
+                num_results=5,
                 trace=trace,
                 thread_id=thread_id,
             )
@@ -548,13 +782,37 @@ class EnhancedSearcher:
 
         return official_count >= 1 or high_tier_count >= 2
 
-    def count_high_tier_sources(self, evidence: List[Dict[str, Any]]) -> int:
+    def count_high_tier_sources(
+        self,
+        evidence: List[Dict[str, Any]],
+        extra_domains: Optional[List[str]] = None,
+    ) -> int:
         total = 0
+        priority_domains = (
+            self._merge_domain_lists(extra_domains, self.priority_domains)
+            if extra_domains
+            else self.priority_domains
+        )
         for item in evidence:
             url = item.get("url", "")
-            if self._matches_domain(url, self.priority_domains):
+            if self._matches_domain(url, priority_domains):
                 total += 1
         return total
+
+    @staticmethod
+    def _merge_domain_lists(
+        primary: Optional[List[str]],
+        secondary: Optional[List[str]],
+    ) -> List[str]:
+        merged: List[str] = []
+        seen = set()
+        for domain in (primary or []) + (secondary or []):
+            if not domain:
+                continue
+            if domain not in seen:
+                merged.append(domain)
+                seen.add(domain)
+        return merged
 
     @staticmethod
     def _merge_evidence_lists(
@@ -651,18 +909,26 @@ class EnhancedSearcher:
         return {"start": None, "end": None}
     
     @staticmethod
-    def _parse_search_results(result_text: str, source_step: str) -> List[Dict[str, Any]]:
+    def _parse_search_results(
+        result_text: str,
+        source_step: str,
+        provider: str,
+    ) -> List[Dict[str, Any]]:
         evidence: List[Dict[str, Any]] = []
         lines = result_text.split("\n")
         current_result: Dict[str, Any] = {}
         
+        expected_index = 1
         for line in lines:
-            if line.startswith("[") and "]" in line:
+            match = re.match(r"^\[(\d+)\]\s", line)
+            if match and int(match.group(1)) == expected_index:
                 if current_result:
                     current_result["source_step"] = source_step
+                    current_result["search_provider"] = provider
                     evidence.append(current_result)
                 current_result = {}
                 current_result["title"] = line.split("]", 1)[1].strip()
+                expected_index += 1
             elif line.startswith("URL:"):
                 current_result["url"] = line.replace("URL:", "").strip()
             elif line.startswith("Published:"):
@@ -674,6 +940,7 @@ class EnhancedSearcher:
         
         if current_result:
             current_result["source_step"] = source_step
+            current_result["search_provider"] = provider
             evidence.append(current_result)
         
         return evidence

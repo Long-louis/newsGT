@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import asdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlparse
 
+import dateparser
 from langchain_openai import AzureChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from loguru import logger
 
-from src.config.prompts import get_search_evaluation_prompt, get_verdict_debate_prompt
+from src.config.prompts import (
+    get_result_quality_evaluation_prompt,
+    get_source_assessment_prompt,
+    get_search_evaluation_prompt,
+    get_verdict_debate_prompt,
+)
 from src.config.settings import get_settings, setup_langsmith, setup_logging
 from src.core.guard import create_guard
 from src.core.claim_initializer import create_claim_initializer
@@ -46,7 +53,8 @@ class FactCheckAgent:
         )
 
         # Load sources configuration
-        with open(self.settings.sources_config_path, "r", encoding="utf-8") as f:
+        self.sources_config_path = self.settings.sources_config_path
+        with open(self.sources_config_path, "r", encoding="utf-8") as f:
             self.sources_config = json.load(f)
 
         # Initialize components
@@ -340,7 +348,7 @@ class FactCheckAgent:
     def _execute_search_node(
         self, state: ClaimVerificationState
     ) -> Dict[str, Any]:
-        """Execute up to three planned search steps concurrently."""
+        """Execute planned search steps with dynamic source assessment."""
         plan_steps = state.get("search_plan_steps", [])
         step_index = state.get("search_step_index", 0)
         thread_id = state["thread_id"]
@@ -380,7 +388,174 @@ class FactCheckAgent:
         fingerprint = state.get("fingerprint")
         depth = state["depth"]
 
-        with ThreadPoolExecutor(max_workers=len(batch_steps)) as executor:
+        dynamic_trusted = self._merge_dynamic_domains(
+            state.get("dynamic_trusted_domains", []),
+            [],
+        )
+        dynamic_trusted_set = set(dynamic_trusted)
+        source_assessment_notes = list(state.get("source_assessment_notes", []))
+
+        def apply_step_result(
+            plan_step: SearchPlanStep,
+            evidence: List[Dict[str, Any]],
+            trace_info: Dict[str, Any],
+        ) -> None:
+            new_evidence.extend(evidence)
+            step_cards = self._to_evidence_cards(
+                evidence,
+                plan_step.tool,
+                dynamic_trusted_set,
+            )
+            if trace_info.get("assessment"):
+                for card in step_cards:
+                    card.metadata.setdefault("source_assessment", trace_info["assessment"])
+            new_cards.extend(step_cards)
+
+            if trace_payload is not None:
+                steps = trace_payload.setdefault("steps", [])
+                step_entry = {
+                    "step": trace_info.get(
+                        "step_label", self._step_label(plan_step.tool)
+                    ),
+                    "query": trace_info.get("query", plan_step.query),
+                    "results_count": trace_info.get("results_count", 0),
+                    "error": trace_info.get("error"),
+                }
+                if trace_info.get("assessment"):
+                    step_entry["source_assessment"] = trace_info["assessment"]
+                if trace_info.get("filter_mode"):
+                    step_entry["filter_mode"] = trace_info["filter_mode"]
+                if trace_info.get("dynamic_domains"):
+                    step_entry["dynamic_domains"] = trace_info["dynamic_domains"]
+                steps.append(step_entry)
+
+            metadata = {"rationale": plan_step.rationale}
+            if trace_info.get("assessment"):
+                metadata["source_assessment"] = trace_info["assessment"]
+            if trace_info.get("filter_mode"):
+                metadata["filter_mode"] = trace_info["filter_mode"]
+            if trace_info.get("error"):
+                error_message = f"{plan_step.tool}:{trace_info['error']}"
+                search_errors.append(error_message)
+                metadata["error"] = trace_info["error"]
+            if trace_info.get("duration") is not None:
+                metadata["duration"] = trace_info["duration"]
+
+            trace.add_step(
+                trace_info.get("step_label", self._step_label(plan_step.tool)),
+                trace_info.get("query", plan_step.query),
+                evidence,
+                metadata,
+            )
+
+        remaining_steps = batch_steps
+
+        if (
+            batch_steps
+            and step_index == 0
+            and state.get("search_round", 0) == 0
+            and batch_steps[0].tool == "exa_search"
+        ):
+            first_step = batch_steps[0]
+            try:
+                evidence, trace_info = self._run_planned_step(
+                    first_step,
+                    claim_info,
+                    key_elements,
+                    fingerprint,
+                    depth,
+                    thread_id,
+                    dynamic_trusted,
+                    True,
+                )
+            except Exception as error:  # pragma: no cover - unexpected runtime failure
+                trace_info = {
+                    "step_label": self._step_label(first_step.tool),
+                    "query": first_step.query,
+                    "results_count": 0,
+                    "error": str(error),
+                }
+                evidence = []
+
+            if evidence:
+                assessment = self._assess_open_search_results(
+                    claim_info=claim_info,
+                    evidence=evidence,
+                    existing_trusted=dynamic_trusted,
+                    thread_id=thread_id,
+                )
+                if assessment:
+                    trusted_domains = [
+                        entry.get("domain")
+                        for entry in assessment.get("trusted_domains", [])
+                        if isinstance(entry, dict)
+                    ]
+                    dynamic_trusted = self._merge_dynamic_domains(
+                        dynamic_trusted, trusted_domains
+                    )
+                    dynamic_trusted_set = set(dynamic_trusted)
+                    summary_assessment = {
+                        "trusted": trusted_domains[:5],
+                        "saved": assessment.get("saved_domains", [])[:5],
+                        "avoid": [
+                            entry.get("domain")
+                            for entry in assessment.get("avoid_domains", [])[:5]
+                            if isinstance(entry, dict)
+                        ],
+                    }
+                    trace_info["assessment"] = summary_assessment
+                    source_assessment_notes.append(
+                        {
+                            "round": state.get("search_round", 0) + 1,
+                            "step": self._step_label(first_step.tool),
+                            "assessment": summary_assessment,
+                        }
+                    )
+
+            apply_step_result(first_step, evidence, trace_info)
+            remaining_steps = batch_steps[1:]
+
+        if not remaining_steps:
+            merged_evidence = self.searcher._merge_evidence_lists(
+                aggregated_evidence, new_evidence
+            )
+            updated_cards = self._merge_evidence_cards(
+                state.get("evidence_cards", []), new_cards
+            )
+            evidence_stats = self._calculate_evidence_stats(
+                merged_evidence, dynamic_trusted
+            )
+            search_round = state.get("search_round", 0) + 1
+
+            updated_history = list(state.get("decision_history", []))
+            updated_history.append(f"execute:r{search_round}:new{len(new_cards)}")
+
+            logger.bind(component="agent", thread_id=thread_id).info(
+                "✓ Search batch completed (new=%d, total=%d, high-tier=%d)",
+                len(new_cards),
+                evidence_stats["total"],
+                evidence_stats["high_tier"],
+            )
+
+            return {
+                "aggregated_evidence": merged_evidence,
+                "evidence_cards": updated_cards,
+                "new_evidence_cards": new_cards,
+                "last_step_evidence": new_evidence,
+                "search_step_index": step_index + len(batch_steps),
+                "search_round": search_round,
+                "last_search_timestamp": time.time(),
+                "search_errors": search_errors,
+                "trace_payload": trace_payload,
+                "search_trace": trace,
+                "evidence_stats": evidence_stats,
+                "decision_history": updated_history,
+                "last_new_evidence_count": len(new_cards),
+                "dynamic_trusted_domains": dynamic_trusted,
+                "source_assessment_notes": source_assessment_notes,
+            }
+
+        with ThreadPoolExecutor(max_workers=len(remaining_steps)) as executor:
             futures = [
                 (
                     plan_step,
@@ -392,9 +567,11 @@ class FactCheckAgent:
                         fingerprint,
                         depth,
                         thread_id,
+                        dynamic_trusted,
+                        False,
                     ),
                 )
-                for plan_step in batch_steps
+                for plan_step in remaining_steps
             ]
 
             for plan_step, future in futures:
@@ -418,37 +595,7 @@ class FactCheckAgent:
                     }
                     evidence = []
 
-            new_evidence.extend(evidence)
-            step_cards = self._to_evidence_cards(evidence, plan_step.tool)
-            new_cards.extend(step_cards)
-
-            if trace_payload is not None:
-                steps = trace_payload.setdefault("steps", [])
-                steps.append(
-                    {
-                        "step": trace_info.get(
-                            "step_label", self._step_label(plan_step.tool)
-                        ),
-                        "query": trace_info.get("query", plan_step.query),
-                        "results_count": trace_info.get("results_count", 0),
-                        "error": trace_info.get("error"),
-                    }
-                )
-
-            metadata = {"rationale": plan_step.rationale}
-            if trace_info.get("error"):
-                error_message = f"{plan_step.tool}:{trace_info['error']}"
-                search_errors.append(error_message)
-                metadata["error"] = trace_info["error"]
-            if trace_info.get("duration") is not None:
-                metadata["duration"] = trace_info["duration"]
-
-            trace.add_step(
-                trace_info.get("step_label", self._step_label(plan_step.tool)),
-                trace_info.get("query", plan_step.query),
-                evidence,
-                metadata,
-        )
+                apply_step_result(plan_step, evidence, trace_info)
 
         merged_evidence = self.searcher._merge_evidence_lists(
             aggregated_evidence, new_evidence
@@ -456,7 +603,9 @@ class FactCheckAgent:
         updated_cards = self._merge_evidence_cards(
             state.get("evidence_cards", []), new_cards
         )
-        evidence_stats = self._calculate_evidence_stats(merged_evidence)
+        evidence_stats = self._calculate_evidence_stats(
+            merged_evidence, dynamic_trusted
+        )
         search_round = state.get("search_round", 0) + 1
 
         updated_history = list(state.get("decision_history", []))
@@ -483,6 +632,8 @@ class FactCheckAgent:
             "evidence_stats": evidence_stats,
             "decision_history": updated_history,
             "last_new_evidence_count": len(new_cards),
+            "dynamic_trusted_domains": dynamic_trusted,
+            "source_assessment_notes": source_assessment_notes,
         }
 
     def _run_planned_step(
@@ -493,16 +644,60 @@ class FactCheckAgent:
         fingerprint: Optional[ClaimFingerprint],
         depth: str,
         thread_id: str,
+        dynamic_domains: Optional[List[str]],
+        is_open_search: bool,
     ) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """Execute a planned search step synchronously."""
         start_time = time.perf_counter()
+        raw_claim = claim_info.get("claim", "") if isinstance(claim_info, dict) else ""
+        claim_text = raw_claim.strip() if isinstance(raw_claim, str) else ""
+        plan_query = (plan_step.query or "").strip()
+
+        components: List[str] = []
+        if claim_text:
+            components.append(claim_text)
+
+        if plan_query:
+            if not claim_text:
+                components.append(plan_query)
+            elif not self._is_redundant_keyword_query(claim_text, plan_query):
+                components.append(plan_query)
+
+        if not components and plan_query:
+            components.append(plan_query)
+
+        base_text = components[0] if components else ""
+        if not base_text:
+            base_text = plan_query or claim_text
+        if plan_step.tool == "exa_search" and base_text:
+            if any(self._contains_cjk(part) for part in components):
+                translated = self._get_query_translation(
+                    claim_info, base_text, target_language="English", thread_id=thread_id
+                )
+                if translated:
+                    components.append(translated)
+        elif plan_step.tool == "bocha_search" and base_text:
+            if not any(self._contains_cjk(part) for part in components):
+                translated = self._get_query_translation(
+                    claim_info, base_text, target_language="Chinese", thread_id=thread_id
+                )
+                if translated:
+                    components.append(translated)
+
+        search_query = self._join_query_components(components)
+
         trace_info = {
             "step_label": self._step_label(plan_step.tool),
-            "query": plan_step.query,
+            "query": search_query,
             "results_count": 0,
             "error": None,
             "rationale": plan_step.rationale,
         }
+        trace_info["filter_mode"] = (
+            "open" if plan_step.tool == "exa_search" and is_open_search else "whitelist"
+        )
+        if dynamic_domains:
+            trace_info["dynamic_domains"] = dynamic_domains[:10]
 
         params = plan_step.parameters or {}
         num_results = params.get("num_results")
@@ -510,26 +705,45 @@ class FactCheckAgent:
             num_results = 10 if plan_step.tool == "exa_search" else 5
 
         include_domains = self._clean_domains(params.get("include_domains"))
+        if is_open_search and plan_step.tool == "exa_search":
+            include_domains = None
         time_range = self._clean_time_range(params.get("time_range"))
 
         logger.bind(component="agent", thread_id=thread_id).debug(
-            "Running tool=%s query='%s' domains=%s time_range=%s",
+            "Running tool=%s query='%s' domains=%s time_range=%s open_mode=%s",
             plan_step.tool,
-            plan_step.query,
+            search_query,
             include_domains,
             time_range,
+            "open" if plan_step.tool == "exa_search" and is_open_search else "whitelist",
         )
 
         try:
             if plan_step.tool == "exa_search":
                 evidence = self.searcher.whitelist_search(
-                    claim=plan_step.query or claim_info.get("claim", ""),
+                    claim=search_query,
                     key_elements=key_elements,
+                    source_type=claim_info.get("source_type"),
                     num_results=num_results,
                     include_domains=include_domains,
                     time_range=time_range,
                     trace=None,
                     thread_id=thread_id,
+                    enforce_domain_filter=not is_open_search,
+                    dynamic_domains=dynamic_domains,
+                )
+            elif plan_step.tool == "bocha_search":
+                evidence = self.searcher.whitelist_search(
+                    claim=search_query,
+                    key_elements=key_elements,
+                    source_type=claim_info.get("source_type"),
+                    providers_override=["bocha"],
+                    num_results=num_results,
+                    include_domains=include_domains,
+                    time_range=time_range,
+                    trace=None,
+                    thread_id=thread_id,
+                    dynamic_domains=dynamic_domains,
                 )
             elif plan_step.tool == "searx_search":
                 evidence = self.searcher.cross_validation_search(
@@ -575,6 +789,149 @@ class FactCheckAgent:
         trace_info["duration"] = round(time.perf_counter() - start_time, 2)
         return evidence, trace_info
 
+    @staticmethod
+    def _join_query_components(components: List[str]) -> str:
+        """Join query components while removing duplicates and blanks."""
+        unique: List[str] = []
+        for part in components:
+            if not isinstance(part, str):
+                continue
+            cleaned = part.strip()
+            if cleaned and cleaned not in unique:
+                unique.append(cleaned)
+        return " | ".join(unique)
+
+    @classmethod
+    def _is_redundant_keyword_query(cls, claim_text: str, plan_query: str) -> bool:
+        """Detect whether planner keywords add no new information to the claim text."""
+        if not claim_text or not plan_query:
+            return False
+
+        normalized_claim = cls._normalize_query_text(claim_text)
+        normalized_query = cls._normalize_query_text(plan_query)
+
+        if normalized_query and normalized_claim:
+            if normalized_query == normalized_claim:
+                return True
+            if normalized_query in normalized_claim:
+                return True
+
+        claim_lower = claim_text.lower()
+        tokens = [
+            token.lower()
+            for token in cls._tokenize_keywords(plan_query)
+            if len(token.strip()) >= 2
+        ]
+        if tokens and all(token in claim_lower for token in tokens):
+            return True
+
+        return False
+
+    @staticmethod
+    def _normalize_query_text(text: str) -> str:
+        if not text:
+            return ""
+        parts = re.findall(r"[A-Za-z0-9\u4e00-\u9fff]+", text.lower())
+        return "".join(parts)
+
+    @staticmethod
+    def _tokenize_keywords(text: str) -> List[str]:
+        if not text:
+            return []
+        return [
+            token.strip()
+            for token in re.split(r"[\s,;|/]+", text)
+            if token and token.strip()
+        ]
+
+    @staticmethod
+    def _contains_cjk(text: str) -> bool:
+        if not text:
+            return False
+        return bool(re.search(r"[\u4e00-\u9fff]", text))
+
+    def _get_query_translation(
+        self,
+        claim_info: Dict[str, Any],
+        base_text: str,
+        target_language: str,
+        thread_id: Optional[str],
+    ) -> str:
+        """Translate base text for query reuse with caching."""
+        if not base_text:
+            return ""
+
+        normalized_text = base_text.strip()
+        if not normalized_text:
+            return ""
+
+        translations_cache = claim_info.setdefault("_query_translations", {})
+        per_text_cache = translations_cache.setdefault(normalized_text, {})
+        language_key = target_language.lower()
+
+        cached = per_text_cache.get(language_key)
+        if isinstance(cached, str) and cached.strip():
+            return cached
+
+        translated = self._translate_text(normalized_text, target_language, thread_id)
+        if translated:
+            per_text_cache[language_key] = translated
+        return translated
+
+    def _translate_text(
+        self, text: str, target_language: str, thread_id: Optional[str]
+    ) -> str:
+        """Translate text into the specified language using the agent LLM."""
+        if not text:
+            return ""
+
+        target = target_language.lower()
+        if target == "english":
+            prompt = (
+                "Translate the following text into natural, concise English. "
+                "Return only the translated sentence without explanation:\n\n"
+                f"{text}"
+            )
+        elif target in {"chinese", "zh", "simplified_chinese"}:
+            prompt = (
+                "请将下面的内容翻译成自然、准确的简体中文，直接输出译文，不要附带解释：\n\n"
+                f"{text}"
+            )
+        else:
+            return ""
+
+        translator = (
+            self.llm.with_config(metadata={"thread_id": thread_id})
+            if thread_id
+            else self.llm
+        )
+
+        try:
+            response = translator.invoke(prompt)
+            content = getattr(response, "content", "")
+        except Exception as error:  # pragma: no cover - LLM failures
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "Query translation to %s failed: %s", target_language, error
+            )
+            return ""
+
+        return self._clean_translation_output(content)
+
+    @staticmethod
+    def _clean_translation_output(content: Any) -> str:
+        """Clean translation output from potential formatting artifacts."""
+        if not isinstance(content, str):
+            return ""
+
+        cleaned = content.strip()
+        if cleaned.startswith("```"):
+            lines = cleaned.splitlines()
+            if len(lines) >= 3:
+                cleaned = "\n".join(lines[1:-1]).strip()
+        if cleaned.startswith(("'", '"')) and cleaned.endswith(("'", '"')):
+            cleaned = cleaned[1:-1].strip()
+        return cleaned
+
     def _clean_domains(self, value: Any) -> Optional[List[str]]:
         if not value:
             return None
@@ -587,23 +944,279 @@ class FactCheckAgent:
     ) -> Optional[Dict[str, Optional[str]]]:
         if not isinstance(value, dict):
             return None
-        start = value.get("start")
-        end = value.get("end")
-        start_str = start.strip() if isinstance(start, str) and start.strip() else None
-        end_str = end.strip() if isinstance(end, str) and end.strip() else None
+
+        def normalize(component: Any) -> Optional[str]:
+            if isinstance(component, str):
+                candidate = component.strip()
+            else:
+                candidate = ""
+            if not candidate:
+                return None
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", candidate):
+                return candidate
+            try:
+                parsed = dateparser.parse(candidate)
+            except Exception:
+                parsed = None
+            if not parsed:
+                return None
+            return parsed.strftime("%Y-%m-%d")
+
+        start_str = normalize(value.get("start"))
+        end_str = normalize(value.get("end"))
+
         if not start_str and not end_str:
             return None
         return {"start": start_str, "end": end_str}
 
+    @staticmethod
+    def _merge_dynamic_domains(
+        existing: Optional[List[str]],
+        new_items: Optional[List[str]],
+    ) -> List[str]:
+        merged: List[str] = []
+        seen = set()
+        for domain in (existing or []) + (new_items or []):
+            normalized = FactCheckAgent._normalize_domain(domain)
+            if not normalized or normalized in seen:
+                continue
+            merged.append(normalized)
+            seen.add(normalized)
+        return merged
+
+    def _assess_open_search_results(
+        self,
+        claim_info: Dict[str, Any],
+        evidence: List[Dict[str, Any]],
+        existing_trusted: List[str],
+        thread_id: str,
+    ) -> Dict[str, Any]:
+        if not evidence:
+            return {}
+
+        results_block = self._format_results_for_source_assessment(evidence)
+        category_overview = self._summarize_source_categories()
+        prompt = get_source_assessment_prompt(
+            claim=claim_info.get("claim", ""),
+            results_block=results_block,
+            category_overview=category_overview,
+        )
+
+        llm = self.llm.with_config(metadata={"thread_id": thread_id})
+        try:
+            response = llm.invoke(prompt)
+            content = getattr(response, "content", "").strip()
+        except Exception as error:  # pragma: no cover - LLM failures
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "Source assessment failed: %s", error
+            )
+            return {}
+
+        parsed = self._parse_source_assessment_response(content)
+        if parsed.get("trusted_domains"):
+            saved = self._integrate_trusted_domains(parsed["trusted_domains"])
+            if saved:
+                parsed["saved_domains"] = saved
+        return parsed
+
+    def _format_results_for_source_assessment(
+        self,
+        evidence: List[Dict[str, Any]],
+        limit: int = 8,
+    ) -> str:
+        lines: List[str] = []
+        for idx, item in enumerate(evidence[:limit], 1):
+            url = item.get("url", "")
+            parsed = urlparse(url) if url else None
+            domain = self._normalize_domain(
+                (parsed.netloc if parsed else item.get("domain", "")) or ""
+            )
+            title = (item.get("title") or item.get("headline") or "No title").strip()
+            snippet = (item.get("snippet") or item.get("text") or "").strip()
+            published = item.get("published_date") or item.get("published") or "Unknown"
+
+            lines.append(f"{idx}. {domain or 'unknown'} | {title[:80]}")
+            lines.append(f"   Published: {published}")
+            if snippet:
+                lines.append(f"   Snippet: {snippet[:180]}")
+            if url:
+                lines.append(f"   URL: {url}")
+            lines.append("")
+
+        return "\n".join(lines).strip() or "暂无搜索结果"
+
+    def _summarize_source_categories(self, limit: int = 10) -> str:
+        parts: List[str] = []
+        count = 0
+        for key, config in self.sources_config.items():
+            if count >= limit:
+                break
+            name = config.get("name", key)
+            description = (config.get("description") or "").strip()
+            summary = f"{key}: {name}"
+            if description:
+                summary += f" - {description[:60]}"
+            parts.append(summary)
+            count += 1
+        return "\n".join(parts)
+
+    def _integrate_trusted_domains(
+        self, trusted_entries: List[Dict[str, Any]]
+    ) -> List[str]:
+        if not trusted_entries or not getattr(self, "sources_config_path", None):
+            return []
+
+        saved_domains: List[str] = []
+        for entry in trusted_entries:
+            domain = self._normalize_domain(entry.get("domain", ""))
+            category = entry.get("category", "").strip()
+            if not domain or not category:
+                continue
+            category_config = self.sources_config.get(category)
+            if not isinstance(category_config, dict):
+                continue
+            domains_list = category_config.setdefault("domains", [])
+            existing = {
+                self._normalize_domain(item.get("url", ""))
+                if isinstance(item, dict)
+                else self._normalize_domain(item)
+                for item in domains_list
+            }
+            if domain in existing:
+                continue
+            record: Dict[str, Any] = {
+                "url": domain,
+                "name": entry.get("display_name") or domain,
+                "categories": entry.get("categories") or [category],
+            }
+            region = entry.get("region")
+            if isinstance(region, str) and region.strip():
+                record["region"] = region.strip()
+            reason = entry.get("reason")
+            if isinstance(reason, str) and reason.strip():
+                record["description"] = reason.strip()
+            domains_list.append(record)
+            saved_domains.append(domain)
+
+        if saved_domains:
+            try:
+                with open(self.sources_config_path, "w", encoding="utf-8") as f:
+                    json.dump(self.sources_config, f, ensure_ascii=False, indent=2)
+            except Exception as error:
+                logger.warning("Failed to update sources.json: %s", error)
+                return []
+
+        return saved_domains
+
+    def _parse_source_assessment_response(self, content: str) -> Dict[str, Any]:
+        if not content:
+            return {}
+
+        if content.startswith("```"):
+            lines = content.splitlines()
+            if len(lines) >= 3:
+                content = "\n".join(lines[1:-1]).strip()
+
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError as error:
+            logger.warning("Failed to parse source assessment response: %s", error)
+            return {}
+
+        trusted_entries: List[Dict[str, Any]] = []
+        for item in data.get("trusted_domains") or []:
+            if not isinstance(item, dict):
+                continue
+            domain = self._normalize_domain(item.get("domain", ""))
+            category = str(item.get("category", "")).strip()
+            if not domain or not category:
+                continue
+            entry: Dict[str, Any] = {"domain": domain, "category": category}
+            region = item.get("region")
+            if isinstance(region, str) and region.strip():
+                entry["region"] = region.strip()
+            display_name = item.get("display_name")
+            if isinstance(display_name, str) and display_name.strip():
+                entry["display_name"] = display_name.strip()
+            confidence = item.get("confidence")
+            if isinstance(confidence, str) and confidence.strip():
+                entry["confidence"] = confidence.strip().lower()
+            reason = item.get("reason")
+            if isinstance(reason, str) and reason.strip():
+                entry["reason"] = reason.strip()
+            categories_value = item.get("categories")
+            if isinstance(categories_value, list) and categories_value:
+                normalized_categories = [
+                    str(cat).strip() for cat in categories_value if str(cat).strip()
+                ]
+                if normalized_categories:
+                    entry["categories"] = normalized_categories
+            trusted_entries.append(entry)
+
+        avoid_entries: List[Dict[str, Any]] = []
+        for item in data.get("avoid_domains") or []:
+            if isinstance(item, dict):
+                domain = self._normalize_domain(item.get("domain", ""))
+                if not domain:
+                    continue
+                entry = {"domain": domain}
+                reason = item.get("reason")
+                if isinstance(reason, str) and reason.strip():
+                    entry["reason"] = reason.strip()
+                avoid_entries.append(entry)
+            elif isinstance(item, str):
+                domain = self._normalize_domain(item)
+                if domain:
+                    avoid_entries.append({"domain": domain})
+
+        result: Dict[str, Any] = {
+            "trusted_domains": trusted_entries,
+            "avoid_domains": avoid_entries,
+        }
+
+        trusted_summary = ", ".join(
+            f"{entry['domain']}->{entry.get('category', 'unknown')}"
+            for entry in trusted_entries[:5]
+        ) or "无"
+        avoid_summary = ", ".join(
+            entry["domain"] for entry in avoid_entries[:5]
+        ) or "无"
+        logger.bind(component="agent").info(
+            "🧾 信源评估判定: trusted=%s avoid=%s",
+            trusted_summary,
+            avoid_summary,
+        )
+
+        return result
+
+    @staticmethod
+    def _normalize_domain(domain: str) -> str:
+        if not domain:
+            return ""
+        candidate = domain.strip()
+        if not candidate:
+            return ""
+        if "://" in candidate:
+            parsed = urlparse(candidate)
+            candidate = parsed.netloc or candidate
+        candidate = candidate.strip().lower()
+        if candidate.startswith("www."):
+            candidate = candidate[4:]
+        return candidate.split("/")[0]
+
     def _to_evidence_cards(
-        self, evidence: List[Dict[str, Any]], source_label: str
+        self,
+        evidence: List[Dict[str, Any]],
+        source_label: str,
+        dynamic_trusted: Optional[Set[str]] = None,
     ) -> List[EvidenceCard]:
         cards: List[EvidenceCard] = []
         for item in evidence:
             url = item.get("url", "")
             parsed = urlparse(url) if url else None
-            domain = parsed.netloc if parsed else ""
-            tier = self._classify_domain_tier(domain)
+            raw_domain = parsed.netloc if parsed else ""
+            domain = self._normalize_domain(raw_domain)
+            tier = self._classify_domain_tier(domain, dynamic_trusted)
             cards.append(
                 EvidenceCard(
                     url=url,
@@ -617,6 +1230,7 @@ class FactCheckAgent:
                     metadata={
                         "source_step": item.get("source_step") or source_label,
                         "author": item.get("author"),
+                        "search_provider": item.get("search_provider"),
                     },
                 )
             )
@@ -637,13 +1251,22 @@ class FactCheckAgent:
                 seen[card.url] = card
         return merged
 
-    def _classify_domain_tier(self, domain: str) -> str:
+    def _classify_domain_tier(
+        self,
+        domain: str,
+        dynamic_trusted: Optional[Set[str]] = None,
+    ) -> str:
         if not domain:
             return "unknown"
         if any(dom and dom in domain for dom in self.searcher.official_domains):
             return "official"
         if any(dom and dom in domain for dom in self.searcher.news_wire_domains):
             return "news_wire"
+        if dynamic_trusted:
+            normalized = domain.lower()
+            for trusted in dynamic_trusted:
+                if trusted and trusted in normalized:
+                    return "dynamic_high"
         if any(dom and dom in domain for dom in self.searcher.priority_domains):
             return "priority"
         return "other"
@@ -661,17 +1284,19 @@ class FactCheckAgent:
         total = len(cards)
         official_count = sum(1 for card in cards if (card.tier or "") == "official")
         news_wire = sum(1 for card in cards if (card.tier or "") == "news_wire")
-        high_tier = official_count + news_wire
+        dynamic_high = sum(1 for card in cards if (card.tier or "") == "dynamic_high")
+        high_tier = official_count + news_wire + dynamic_high
         independent_domains = {
             card.domain
             for card in cards
-            if card.domain and (card.tier or "") in {"official", "news_wire"}
+            if card.domain and (card.tier or "") in {"official", "news_wire", "dynamic_high"}
         }
         return {
             "total": total,
             "official_count": official_count,
             "high_tier_count": high_tier,
             "independent_sources": len(independent_domains),
+            "dynamic_high_count": dynamic_high,
         }
 
     def _select_top_sources(
@@ -679,7 +1304,13 @@ class FactCheckAgent:
     ) -> List[Dict[str, Any]]:
         if not evidence_cards:
             return []
-        tier_weight = {"official": 3, "news_wire": 2, "priority": 1, "other": 0}
+        tier_weight = {
+            "official": 3,
+            "news_wire": 2,
+            "dynamic_high": 2,
+            "priority": 1,
+            "other": 0,
+        }
 
         def sort_key(card: EvidenceCard):
             weight = tier_weight.get(card.tier or "", 0)
@@ -888,10 +1519,22 @@ class FactCheckAgent:
             f"- 总证据: {metrics.get('total', 0)}",
             f"- 新增证据: {new_cards}",
             f"- 官方来源: {metrics.get('official_count', 0)}",
-            f"- 独立高可信来源: {metrics.get('independent_sources', 0)}",
             f"- 剩余计划步数: {remaining_steps}",
             f"- 搜索错误: {error_count}",
         ]
+        dynamic_high = metrics.get("dynamic_high_count", 0)
+        if dynamic_high:
+            lines.insert(3, f"- 动态高可信来源: {dynamic_high}")
+        lines.insert(4, f"- 独立高可信来源: {metrics.get('independent_sources', 0)}")
+        # 如果有错误，添加详细的错误信息
+        error_details = metrics.get('error_details', [])
+        if error_details:
+            error_lines = ["- 错误详情:"]
+            for i, error in enumerate(error_details[:5], 1):  # 最多显示前5个错误
+                error_lines.append(f"  [{i}] {error}")
+            if len(error_details) > 5:
+                error_lines.append(f"  ... 还有 {len(error_details) - 5} 个错误")
+            lines.extend(error_lines)
         return "\n".join(lines)
 
     def _route_after_evaluate(self, state: ClaimVerificationState) -> str:
@@ -922,43 +1565,145 @@ class FactCheckAgent:
         metrics["new_cards"] = len(new_cards)
         metrics["remaining_steps"] = remaining_steps
         metrics["errors"] = len(search_errors)
+        metrics["error_details"] = search_errors  # 详细的错误信息列表
         metrics["search_round"] = search_round
         elapsed = time.time() - state.get("started_at", time.time())
         metrics["time_elapsed"] = round(elapsed, 2)
         time_budget = state.get("time_budget_seconds", 30)
+        
+        # 记录详细的错误信息到日志，方便 debug
+        if search_errors:
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "搜索过程中发生 %d 个错误:\n%s",
+                len(search_errors),
+                "\n".join(f"  [{i+1}] {error}" for i, error in enumerate(search_errors))
+            )
 
+        # Step 1: 使用LLM评估搜索结果的质量和可用性
+        fingerprint = state.get("fingerprint")
+        claim_summary = (
+            fingerprint.summary()
+            if fingerprint and hasattr(fingerprint, "summary")
+            else state["claim"].get("claim", "")
+        )
+        metric_lines = self._format_metric_lines(
+            metrics, len(new_cards), remaining_steps, len(search_errors)
+        )
+        
+        # 构建证据摘要和样本
+        evidence_summary = self._build_evidence_summary(evidence_cards)
+        new_evidence_samples = self._format_new_evidence_samples(new_cards)
+        
+        # 调用LLM评估结果质量
+        quality_evaluation_result = self._evaluate_result_quality(
+            claim_summary=claim_summary,
+            evidence_summary=evidence_summary,
+            metric_lines=metric_lines,
+            new_evidence_samples=new_evidence_samples,
+            thread_id=thread_id,
+        )
+        
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "🤖 质量评估模型返回: %s",
+            json.dumps(quality_evaluation_result, ensure_ascii=False),
+        )
+
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "📋 检索指标详情 total=%d official=%d dynamic_high=%d independent=%d new=%d remain_steps=%d errors=%d elapsed=%.2fs",
+            metrics.get("total", 0),
+            metrics.get("official_count", 0),
+            metrics.get("dynamic_high_count", 0),
+            metrics.get("independent_sources", 0),
+            len(new_cards),
+            remaining_steps,
+            len(search_errors),
+            metrics.get("time_elapsed", 0.0),
+        )
+
+        strengths = quality_evaluation_result.get("strengths") or []
+        weaknesses = quality_evaluation_result.get("weaknesses") or []
+        follow_up_queries = quality_evaluation_result.get("follow_up_queries") or []
+        parameter_tweaks = quality_evaluation_result.get("parameter_tweaks") or []
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "📝 质量评估详情 usable=%s score=%.2f recommendation=%s official_needed=%s strengths=%s weaknesses=%s follow_up=%s tweaks=%s",
+            quality_evaluation_result.get("is_usable", False),
+            quality_evaluation_result.get("quality_score", 0.0),
+            quality_evaluation_result.get("recommendation", "未知"),
+            quality_evaluation_result.get("official_sources_needed", False),
+            "; ".join(str(item) for item in strengths[:3]) or "无",
+            "; ".join(str(item) for item in weaknesses[:3]) or "无",
+            "; ".join(str(item) for item in follow_up_queries[:3]) or "无",
+            "; ".join(str(item) for item in parameter_tweaks[:2]) or "无",
+        )
+        
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "📊 Result quality evaluation: usable={} score={:.2f}",
+            quality_evaluation_result.get("is_usable", False),
+            quality_evaluation_result.get("quality_score", 0.0),
+        )
+
+        follow_up_queries = quality_evaluation_result.get("follow_up_queries") or []
+        if not isinstance(follow_up_queries, list):
+            follow_up_queries = []
+        follow_up_queries = [
+            str(item).strip()
+            for item in follow_up_queries
+            if isinstance(item, (str, int, float)) and str(item).strip()
+        ]
+
+        parameter_tweaks = quality_evaluation_result.get("parameter_tweaks") or []
+        if not isinstance(parameter_tweaks, list):
+            parameter_tweaks = []
+        parameter_tweaks = [
+            str(item).strip()
+            for item in parameter_tweaks
+            if isinstance(item, (str, int, float)) and str(item).strip()
+        ]
+
+        official_needed_flag = quality_evaluation_result.get("official_sources_needed")
+        official_needed = (
+            bool(official_needed_flag)
+            if isinstance(official_needed_flag, bool)
+            else str(official_needed_flag).strip().lower() in {"true", "yes", "1"}
+        )
+
+        # Step 2: 决定下一步行动
         forced_action: Optional[str] = None
+        forced_action_reason: str = ""
         if metrics["official_count"] >= 1 or metrics["independent_sources"] >= 2:
             forced_action = "finalize"
+            forced_action_reason = "已满足双证据规则（官方来源≥1或独立高可信来源≥2）"
         elif search_round >= max_rounds:
             forced_action = "finalize"
-        elif len(new_cards) == 0:
-            forced_action = "expand" if search_round < max_rounds else "finalize"
+            forced_action_reason = "已达到设定的最大检索轮数"
         elif search_errors and not new_cards:
-            forced_action = "expand"
+            forced_action = "expand" if search_round < max_rounds else "finalize"
+            forced_action_reason = "检索过程中出现错误且本轮没有新增证据"
+        elif len(new_cards) == 0:
+            if search_round < max_rounds:
+                forced_action = "expand"
+                forced_action_reason = "本轮未获得新增证据，尝试改写或扩展查询"
+            else:
+                forced_action = "finalize"
+                forced_action_reason = "连续未获得新增证据且已达到最大轮数"
         elif elapsed > time_budget:
             forced_action = "finalize"
+            forced_action_reason = "检索时间超过预算"
 
         decision_history = state.get("decision_history", [])
         decision_notes = ""
 
         if forced_action is None:
-            fingerprint = state.get("fingerprint")
-            claim_summary = (
-                fingerprint.summary()
-                if fingerprint and hasattr(fingerprint, "summary")
-                else state["claim"].get("claim", "")
-            )
-            metric_lines = self._format_metric_lines(
-                metrics, len(new_cards), remaining_steps, len(search_errors)
-            )
             history_text = "\n".join(f"- {item}" for item in decision_history[-5:])
+            # 格式化质量评估结果用于提示词
+            quality_eval_text = self._format_quality_evaluation_for_prompt(quality_evaluation_result)
             prompt = get_search_evaluation_prompt(
                 claim_summary=claim_summary,
                 metric_lines=metric_lines,
                 history=history_text,
                 max_rounds=max_rounds,
                 current_round=search_round,
+                quality_evaluation=quality_eval_text,
             )
             logger.bind(component="agent", thread_id=thread_id).debug(
                 "Evaluation prompt: {}", prompt
@@ -966,11 +1711,32 @@ class FactCheckAgent:
             decision, decision_notes = self._llm_decide_next_action(prompt, thread_id)
         else:
             decision = forced_action
+            decision_notes = forced_action_reason or ""
+            logger.bind(component="agent", thread_id=thread_id).info(
+                "⚙️ 采用强制动作: %s (原因: %s)",
+                decision,
+                forced_action_reason or "无",
+            )
 
         if decision == "continue" and remaining_steps == 0:
             decision = "expand"
 
         updated_history = list(decision_history)
+        feedback_entries: List[str] = []
+        if official_needed and metrics.get("official_count", 0) == 0:
+            feedback_entries.append("feedback:need_official")
+        if follow_up_queries:
+            feedback_entries.append(
+                f"feedback:queries={';'.join(follow_up_queries[:3])}"
+            )
+        if parameter_tweaks:
+            feedback_entries.append(
+                f"feedback:tweaks={';'.join(parameter_tweaks[:2])}"
+            )
+        for entry in feedback_entries:
+            if entry not in updated_history:
+                updated_history.append(entry)
+
         history_entry = f"eval:{decision}"
         if decision_notes:
             history_entry += f"({decision_notes[:40]})"
@@ -982,20 +1748,175 @@ class FactCheckAgent:
                 "decision": decision,
                 "notes": decision_notes,
                 "metrics": metrics,
+                "quality_evaluation": quality_evaluation_result,
+                "follow_up_queries": follow_up_queries,
+                "parameter_tweaks": parameter_tweaks,
+                "official_sources_needed": official_needed,
             }
 
         logger.bind(component="agent", thread_id=thread_id).info(
-            "🔄 Evaluation decision=%s notes=%s", decision, decision_notes
+            "🔄 Evaluation decision={} notes={}", decision, decision_notes
         )
 
         return {
             "next_action": decision,
             "decision_history": updated_history,
             "evaluation_metrics": metrics,
+            "result_quality_evaluation": quality_evaluation_result,
             "trace_payload": trace_payload,
             "new_evidence_cards": new_cards,
             "last_new_evidence_count": len(new_cards),
         }
+
+    def _evaluate_result_quality(
+        self,
+        claim_summary: str,
+        evidence_summary: str,
+        metric_lines: str,
+        new_evidence_samples: str,
+        thread_id: str,
+    ) -> Dict[str, Any]:
+        """Use LLM to evaluate search result quality and usability."""
+        prompt = get_result_quality_evaluation_prompt(
+            claim_summary=claim_summary,
+            evidence_summary=evidence_summary,
+            metric_lines=metric_lines,
+            new_evidence_samples=new_evidence_samples,
+        )
+        
+        llm = self.llm.with_config(metadata={"thread_id": thread_id})
+        try:
+            response = llm.invoke(prompt)
+            content = getattr(response, "content", "").strip()
+            parsed = self._parse_quality_evaluation_response(content)
+            return parsed
+        except Exception as error:
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "Result quality evaluation LLM fallback due to error: %s", error
+            )
+            # Fallback: 基于规则的质量评估
+            return {
+                "is_usable": False,
+                "quality_score": 0.5,
+                "strengths": [],
+                "weaknesses": ["LLM评估失败，使用规则评估"],
+                "recommendation": "继续搜索",
+                "reasoning": "LLM评估失败，无法准确评估结果质量",
+            }
+
+    def _parse_quality_evaluation_response(self, content: str) -> Dict[str, Any]:
+        """Parse LLM response for quality evaluation."""
+        if content.startswith("```"):
+            lines = content.splitlines()
+            if len(lines) >= 3:
+                content = "\n".join(lines[1:-1])
+        try:
+            data = json.loads(content)
+            return {
+                "is_usable": bool(data.get("is_usable", False)),
+                "quality_score": float(data.get("quality_score", 0.0)),
+                "strengths": list(data.get("strengths", [])),
+                "weaknesses": list(data.get("weaknesses", [])),
+                "recommendation": str(data.get("recommendation", "继续搜索")),
+                "reasoning": str(data.get("reasoning", "")),
+            }
+        except (json.JSONDecodeError, ValueError, TypeError) as error:
+            logger.warning("Failed to parse quality evaluation response: %s", error)
+            return {
+                "is_usable": False,
+                "quality_score": 0.0,
+                "strengths": [],
+                "weaknesses": ["解析失败"],
+                "recommendation": "继续搜索",
+                "reasoning": "无法解析LLM响应",
+            }
+
+    def _build_evidence_summary(self, evidence_cards: List[EvidenceCard]) -> str:
+        """Build a summary of evidence cards."""
+        if not evidence_cards:
+            return "暂无搜索结果"
+        
+        total = len(evidence_cards)
+        official = sum(1 for card in evidence_cards if (card.tier or "") == "official")
+        news_wire = sum(1 for card in evidence_cards if (card.tier or "") == "news_wire")
+        dynamic_high = sum(1 for card in evidence_cards if (card.tier or "") == "dynamic_high")
+        high_tier = official + news_wire + dynamic_high
+        
+        summary_lines = [
+            f"共收集 {total} 条证据",
+            f"- 官方来源: {official} 条",
+            f"- 新闻通讯社: {news_wire} 条",
+        ]
+        if dynamic_high:
+            summary_lines.append(f"- 动态可信来源: {dynamic_high} 条")
+        summary_lines.append(f"- 高可信来源: {high_tier} 条")
+        
+        # 添加前3条证据的简要信息
+        if evidence_cards:
+            summary_lines.append("\n主要证据:")
+            for i, card in enumerate(evidence_cards[:3], 1):
+                tier = card.tier or "unknown"
+                title = (card.title or "No title")[:50]
+                summary_lines.append(f"{i}. [{tier}] {title}")
+        
+        return "\n".join(summary_lines)
+
+    def _format_new_evidence_samples(self, new_cards: List[EvidenceCard]) -> str:
+        """Format new evidence cards as samples."""
+        if not new_cards:
+            return "- 无新增证据"
+        
+        lines = [f"新增 {len(new_cards)} 条证据:"]
+        for i, card in enumerate(new_cards[:3], 1):
+            tier = card.tier or "unknown"
+            title = (card.title or "No title")[:60]
+            snippet = (card.snippet or "")[:100] if card.snippet else ""
+            lines.append(f"{i}. [{tier}] {title}")
+            if snippet:
+                lines.append(f"   {snippet}...")
+        
+        if len(new_cards) > 3:
+            lines.append(f"... 还有 {len(new_cards) - 3} 条证据")
+        
+        return "\n".join(lines)
+
+    def _format_quality_evaluation_for_prompt(
+        self, quality_evaluation: Dict[str, Any]
+    ) -> str:
+        """Format quality evaluation result for inclusion in prompt."""
+        lines = [
+            f"- 可用性: {'可用' if quality_evaluation.get('is_usable') else '不可用'}",
+            f"- 质量评分: {quality_evaluation.get('quality_score', 0.0):.2f}",
+            f"- 建议: {quality_evaluation.get('recommendation', '未知')}",
+        ]
+        
+        strengths = quality_evaluation.get("strengths", [])
+        if strengths:
+            lines.append(f"- 优势: {', '.join(strengths[:3])}")
+        
+        weaknesses = quality_evaluation.get("weaknesses", [])
+        if weaknesses:
+            lines.append(f"- 不足: {', '.join(weaknesses[:3])}")
+        
+        reasoning = quality_evaluation.get("reasoning", "")
+        if reasoning:
+            lines.append(f"- 理由: {reasoning[:100]}")
+
+        if "official_sources_needed" in quality_evaluation:
+            need_official = quality_evaluation.get("official_sources_needed")
+            lines.append(f"- 仍需官方来源: {'是' if need_official else '否'}")
+
+        follow_up = quality_evaluation.get("follow_up_queries") or []
+        if isinstance(follow_up, list) and follow_up:
+            lines.append(f"- 建议查询: {'; '.join(str(item) for item in follow_up[:3])}")
+
+        parameter_tweaks = quality_evaluation.get("parameter_tweaks") or []
+        if isinstance(parameter_tweaks, list) and parameter_tweaks:
+            lines.append(
+                f"- 参数建议: {'; '.join(str(item) for item in parameter_tweaks[:2])}"
+            )
+        
+        return "\n".join(lines)
 
     def _llm_decide_next_action(
         self, prompt: str, thread_id: str
@@ -1172,7 +2093,11 @@ class FactCheckAgent:
         search_trace = state.get("search_trace")
         evidence_cards: List[EvidenceCard] = state.get("evidence_cards", [])
         if not evidence_cards and evidence_list:
-            evidence_cards = self._to_evidence_cards(evidence_list, "legacy")
+            evidence_cards = self._to_evidence_cards(
+                evidence_list,
+                "legacy",
+                set(state.get("dynamic_trusted_domains", []) or []),
+            )
 
         logger.bind(component="agent", thread_id=thread_id).info(
             "⚖️ Generating verdict from evidence..."
@@ -1365,8 +2290,10 @@ class FactCheckAgent:
             return self.searcher.whitelist_search(
                 claim=claim_text,
                 key_elements=key_elements,
+                source_type=claim_info.get("source_type"),
                 num_results=config.get("num_results", 10),
                 trace=trace,
+                thread_id=thread_id,
             )
         if step_name == self.searcher.STEP_TIMELINE:
             return self.searcher.timeline_backtrack_search(
@@ -1389,6 +2316,15 @@ class FactCheckAgent:
                 num_results=config.get("num_results", 5),
                 max_variations=config.get("max_variations", 2),
                 trace=trace,
+                thread_id=thread_id,
+            )
+        if step_name == self.searcher.STEP_SOCIAL:
+            return self.searcher.mindspider_social_search(
+                claim=claim_text,
+                key_elements=key_elements,
+                num_results=config.get("num_results", 5),
+                trace=trace,
+                thread_id=thread_id,
             )
         if step_name == self.searcher.STEP_REVERSE:
             return self.searcher.reverse_verification_search(
@@ -1418,6 +2354,8 @@ class FactCheckAgent:
         elif step_name == self.searcher.STEP_CROSS_VALIDATION:
             config["num_results"] = 8 if high_tier < 2 else 5
             config["max_variations"] = 3 if depth == "deep" else 2
+        elif step_name == self.searcher.STEP_SOCIAL:
+            config["num_results"] = 8 if depth == "deep" else 5
         elif step_name == self.searcher.STEP_REVERSE:
             config["num_results"] = 4 if depth == "deep" else 3
 
@@ -1430,20 +2368,27 @@ class FactCheckAgent:
             self.searcher.STEP_TIMELINE: "Timeline Backtrack",
             self.searcher.STEP_OFFICIAL: "Official Documents",
             self.searcher.STEP_CROSS_VALIDATION: "Cross Validation",
+            self.searcher.STEP_SOCIAL: "Social Media Scan",
             self.searcher.STEP_REVERSE: "Reverse Verification",
             "exa_search": "Exa Search",
+            "bocha_search": "Bocha Search",
             "searx_search": "Meta Search",
             "social_seed": "Social Signal Seed",
+            "mindspider_search": "MindSpider Search",
         }
         return mapping.get(step_name, step_name)
 
     def _calculate_evidence_stats(
-        self, evidence: List[Dict[str, Any]]
+        self,
+        evidence: List[Dict[str, Any]],
+        dynamic_domains: Optional[List[str]] = None,
     ) -> Dict[str, int]:
         """Summarize evidence quality for downstream decisions."""
         return {
             "total": len(evidence),
-            "high_tier": self.searcher.count_high_tier_sources(evidence),
+            "high_tier": self.searcher.count_high_tier_sources(
+                evidence, dynamic_domains
+            ),
         }
 
     def _should_use_ranker(
@@ -1454,6 +2399,15 @@ class FactCheckAgent:
         """Determine whether to invoke ranker + decider pipeline."""
         if not evidence_list:
             return False
+
+        providers = {
+            (item.get("search_provider") or "").lower()
+            for item in evidence_list
+            if isinstance(item.get("search_provider"), str)
+        }
+        if providers and providers.issubset({"exa", "bocha"}):
+            return False
+
         high_tier = evidence_stats.get("high_tier", 0) if evidence_stats else 0
         return len(evidence_list) >= 5 or high_tier >= 3
 
@@ -1466,13 +2420,10 @@ class FactCheckAgent:
         thread_id: str
     ) -> Dict[str, Any]:
         """
-        Generate verdict directly from Exa search results
+        Generate verdict directly from semantically ranked web search results.
         
-        Note: Exa API returns semantically ranked results, so we don't need
-        separate ranking/deciding steps. This method generates a simple verdict
-        based on evidence quality and quantity.
-        
-        Ranker and Decider are kept in the codebase for other search tools.
+        Exa 和 Bocha 的检索结果已经按语义排序，因此无需 Ranker/Decider。
+        本方法根据证据数量与来源等级生成简单裁决，并在缺失官方来源时给出降级提示。
         """
         if not evidence_list:
             return {
@@ -1563,6 +2514,11 @@ class FactCheckAgent:
         caveats = []
         if evidence_validation.get("issues"):
             caveats.extend(evidence_validation["issues"])
+        if official_count == 0:
+            if news_wire_count > 0:
+                caveats.append("未找到官方原始来源，暂以权威媒体报道替代。")
+            else:
+                caveats.append("未找到官方或权威媒体来源，建议进一步核实。")
         
         return {
             "verdict": verdict,

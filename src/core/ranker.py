@@ -76,9 +76,10 @@ class EvidenceRanker:
         # Get LLM ranking
         prompt = get_ranker_prompt(claim, key_elements, passages_text)
         logger.bind(component="ranker", thread_id=thread_id or "na").debug(
-            "[thread_id={}] Ranker prompt: {}",
+            "[thread_id={}] Ranker prompt (length={}): {}",
             thread_id or "na",
-            prompt[:4000],
+            len(prompt),
+            prompt if len(prompt) <= 4000 else f"{prompt[:2000]}...\n[... {len(prompt) - 4000} characters omitted ...]\n...{prompt[-2000:]}"
         )
         
         try:

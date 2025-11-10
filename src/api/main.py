@@ -136,29 +136,34 @@ async def verify_claim(request: VerifyRequest):
     
     try:
         thread_id = request.thread_id or str(uuid.uuid4())
+        selected_depth = request.depth
         # Run verification
         result = await run_in_threadpool(
             agent.verify,
             input_text=request.input,
-            depth=request.depth,
+            depth=selected_depth,
             return_trace=request.return_trace,
             thread_id=thread_id
         )
         
         metadata = result.get("metadata") or {}
         metadata["thread_id"] = thread_id
+        metadata.setdefault("depth", selected_depth)
         result["metadata"] = metadata
         result["thread_id"] = thread_id
         # Add LangSmith URL if available
         # In production, this would be extracted from LangSmith context
         result["langsmith_url"] = None
 
-        if echo_agent:
+        metadata["echo_chamber_enriched"] = 0
+        metadata["echo_chamber_enabled"] = selected_depth == "deep"
+
+        should_run_echo = selected_depth == "deep" and echo_agent is not None
+
+        if should_run_echo:
             await run_in_threadpool(_attach_echo_chamber_results, result, echo_agent)
             enriched = sum(1 for claim in result.get("claims", []) if claim.get("echo_chamber"))
             metadata["echo_chamber_enriched"] = enriched
-        else:
-            metadata["echo_chamber_enriched"] = 0
         
         return VerifyResponse(**result)
         

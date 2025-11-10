@@ -6,6 +6,8 @@ import json
 import re
 import time
 import uuid
+import math  # <-- 新增导入
+import re    # <-- 确保这个也存在
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import asdict
 from typing import Any, Dict, List, Optional, Set
@@ -56,7 +58,8 @@ class FactCheckAgent:
         self.sources_config_path = self.settings.sources_config_path
         with open(self.sources_config_path, "r", encoding="utf-8") as f:
             self.sources_config = json.load(f)
-
+        if "reputation_scores" not in self.sources_config:
+            self.sources_config["reputation_scores"] = {}
         # Initialize components
         self.planner = create_planner(self.llm)
         self.searcher = create_searcher(
@@ -224,6 +227,11 @@ class FactCheckAgent:
         graph.add_node("execute_search", self._execute_search_node)
         graph.add_node("evaluate_results", self._evaluate_results_node)
         graph.add_node("finalize_search", self._finalize_search_node)
+        # new
+        graph.add_node("cluster_evidence", self._cluster_evidence_node)
+        graph.add_node("evaluate_clusters", self._evaluate_clusters_node)
+        graph.add_node("update_source_reputation", self._update_source_reputation_node)
+
         graph.add_node("validate_evidence", self._validate_evidence_node)
         graph.add_node("generate_verdict", self._generate_verdict_node)
         graph.add_node("finalize_verdict", self._finalize_verdict_node)
@@ -241,13 +249,20 @@ class FactCheckAgent:
             self._route_after_evaluate,
             {"continue": "execute_search", "expand": "plan_search", "finalize": "finalize_search"},
         )
-        graph.add_edge("finalize_search", "validate_evidence")
+        # graph.add_edge("finalize_search", "validate_evidence")
+
+        graph.add_edge("finalize_search", "cluster_evidence")
+        graph.add_edge("cluster_evidence", "evaluate_clusters")
+        graph.add_edge("evaluate_clusters", "validate_evidence")
+
         graph.add_conditional_edges(
             "validate_evidence",
             self._route_after_validation,
             {"proceed": "generate_verdict", "retry": "plan_search", "fail": "finalize_verdict"},
         )
-        graph.add_edge("generate_verdict", "finalize_verdict")
+        # graph.add_edge("generate_verdict", "finalize_verdict")
+        graph.add_edge("generate_verdict", "update_source_reputation")
+        graph.add_edge("update_source_reputation", "finalize_verdict")
         graph.add_edge("finalize_verdict", END)
 
         return graph.compile()
@@ -1298,6 +1313,189 @@ class FactCheckAgent:
             "independent_sources": len(independent_domains),
             "dynamic_high_count": dynamic_high,
         }
+    
+    def _cluster_evidence_node(
+        self, state: ClaimVerificationState
+    ) -> Dict[str, Any]:
+        """
+        [新节点] 对所有证据卡片按内容进行聚类。
+        (此版本已更新，使用新 Prompt 并改进了数据提取)
+        """
+        thread_id = state["thread_id"]
+        evidence_cards: List[EvidenceCard] = state.get("evidence_cards", [])
+        
+        if not evidence_cards:
+            logger.bind(component="agent", thread_id=thread_id).info(
+                "No evidence cards found, skipping clustering."
+            )
+            # 确保返回新 Prompt 定义的空结构
+            return {"evidence_clusters": {"category_map": {}, "category_descriptions": {}}}
+
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "📊 Clustering {} evidence cards...", len(evidence_cards)
+        )
+
+        # 1. (鲁棒性修改) 准备用于 LLM 聚类的输入
+        raw_data_list = []
+        for i, card in enumerate(evidence_cards):
+            
+            # --- 改进的数据提取逻辑 ---
+            content_parts = []
+            title = card.title or ""
+            if title.lower() not in ["", "no title", "untitled"]:
+                content_parts.append(title.strip())
+
+            # 优先使用 extracted_facts (即 Exa 的 highlights)
+            if card.extracted_facts:
+                # extracted_facts 是一个字符串列表
+                facts = [f.strip() for f in card.extracted_facts if f.strip()]
+                content_parts.extend(facts)
+            else:
+                # 降级使用 snippet
+                snippet = card.snippet or ""
+                if snippet.strip():
+                    content_parts.append(snippet.strip()[:250]) # 截断以保持简洁
+
+            # 组合所有部分
+            fact_content = " | ".join(content_parts)
+            fact_content = fact_content.replace("\n", " ").replace("\r", " ")
+            # --- 逻辑结束 ---
+
+            # 跳过完全没有有效内容的卡片
+            if len(fact_content) < 10: # 过滤掉类似 "OpenAI:" 这样的无效片段
+                continue
+
+            raw_data_list.append({
+                "input_id": f"ID_{i}",
+                "source_url": card.url or "",
+                "fact_content": fact_content
+            })
+
+        if not raw_data_list:
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "All evidence cards were filtered out due to low content quality."
+            )
+            return {"evidence_clusters": {"category_map": {}, "category_descriptions": {}}}
+
+        # 2. 准备 Prompt
+        raw_data_json_string = json.dumps(raw_data_list, ensure_ascii=False, indent=2)
+
+        # (使用您提供的 Prompt)
+        cluster_prompt = f"""你是一个严谨、专注细节的“事实核查与新闻聚类分析师”。
+
+我将为你提供一个 JSON 列表。列表中的每个对象都包含一个唯一的 `input_id`、一个 `source_url` (网址) 和一个 `fact_content` (事实片段)。
+你需要将这些事实片段聚类到不同的“事实类别”中。
+
+关键规则（必须遵守）：
+1.  **语义等价性**：如果两个 `fact_content` 描述的是【完全相同】的核心事件（例如 "战略合作"），它们应属于同一类别。
+2.  **事实偏差性**：如果两个 `fact_content` 的核心事件有【实质性不同】（例如 "战略合作" vs "投资1000亿"），它们【必须】被归入不同的类别。重点关注事件的主体、客体与动作。
+3.  **不要评判真假**：你的任务只是客观地按“声称的内容”进行分类。`source_url` 仅供参考，不影响聚类。
+
+我将提供一个 JSON 列表，格式如下：
+`[{{ "input_id": "id_1", "source_url": "网址1", "fact_content": "内容1" }}, ...]`
+
+## 输出格式（必须严格遵守）：
+你可以输出你的思考过程，但是在最后，你必须将输出包裹在一个 Markdown 代码块中 (```json ... ```)：
+JSON 内部格式如下：
+1.  `"category_map"`: 一个字典。
+    * `key`: 原始的 `"input_id"`。
+    * `value`: 你分配的“事实类别ID”（例如 "Fact_A", "Fact_B" ...）。
+2.  `"category_descriptions"`: 一个字典。
+    * `key`: 你创建的“事实类别ID”（例如 "Fact_A"）。
+    * `value`: 对该类别核心事实的【简短】、中立的描述。
+
+## 待聚类的数据:
+{raw_data_json_string}
+"""
+        
+        # 3. 调用 LLM 并解析新 JSON 输出
+        try:
+            response = self.llm.invoke(cluster_prompt)
+            content = getattr(response, "content", "{}").strip()
+            
+            # (鲁棒性修改) 提取 Markdown JSON 代码块
+            clusters_json_str = content
+            if "```json" in content:
+                match = re.search(r"```json\s*([\s\S]+?)\s*```", content)
+                if match:
+                    clusters_json_str = match.group(1).strip()
+                else:
+                    logger.bind(component="agent", thread_id=thread_id).warning(
+                        "Could not find JSON code block in cluster response. Using raw content."
+                    )
+
+            clusters = json.loads(clusters_json_str)
+            
+            # 验证新格式
+            if "category_map" not in clusters or "category_descriptions" not in clusters:
+                raise ValueError("Missing 'category_map' or 'category_descriptions'")
+
+            logger.bind(component="agent", thread_id=thread_id).info(
+                "✓ Clustering complete: Found {} categories.", len(clusters.get("category_descriptions", {}))
+            )
+
+        except Exception as e:
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "Evidence clustering failed to parse: %s. Response snippet: %s", e, content[:200]
+            )
+            # 确保返回新 Prompt 定义的空结构
+            clusters = {"category_map": {}, "category_descriptions": {}}
+
+        # 注意：我们将整个新结构的 dict 存储在 'evidence_clusters' 中
+        # 您可能需要确保 state.py 中的 evidence_clusters 类型是 Optional[Dict[str, Any]]
+        return {"evidence_clusters": clusters}
+
+
+    def _evaluate_clusters_node(
+        self, state: ClaimVerificationState
+    ) -> Dict[str, Any]:
+        """
+        [新节点] 评估聚类结果，判断证据间是否存在冲突。
+        (此版本已修改，以适配新聚类节点的输出)
+        """
+        thread_id = state["thread_id"]
+        # 'clusters' 现在是 {"category_map": ..., "category_descriptions": ...}
+        clusters = state.get("evidence_clusters")
+
+        if not clusters or not clusters.get("category_descriptions"):
+            logger.bind(component="agent", thread_id=thread_id).info(
+                "No cluster descriptions found, skipping cluster evaluation."
+            )
+            return {"cluster_evaluation": {"summary": "No clusters to evaluate.", "conflict": False}}
+
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "Assessing evidence clusters..."
+        )
+        
+        descriptions = clusters.get("category_descriptions", {})
+        num_categories = len(descriptions)
+        
+        # (简化逻辑) 核心目标：判断是否存在冲突
+        # 如果 LLM 将事实分成了多个类别，就意味着它检测到了事实偏差。
+        conflict = num_categories > 1
+        
+        # 构建评估摘要
+        summary_lines = []
+        if num_categories == 0:
+            summary = "未能从证据中提取有效事实类别。"
+        elif num_categories == 1:
+            summary = "证据被聚类为 1 个一致的核心事实。"
+        else:
+            summary = f"警告：证据被聚类为 {num_categories} 个不同的核心事实，可能存在冲突。"
+        
+        summary_lines.append(summary)
+        
+        # 附上事实描述
+        for fact_id, desc in descriptions.items():
+            summary_lines.append(f"- {fact_id}: {desc}")
+
+        final_summary = "\n".join(summary_lines)
+
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "✓ Cluster evaluation complete (Conflict={}): {}", conflict, summary
+        )
+
+        return {"cluster_evaluation": {"summary": final_summary, "conflict": conflict}}
 
     def _select_top_sources(
         self, evidence_cards: List[EvidenceCard], limit: int = 3
@@ -1419,6 +1617,138 @@ class FactCheckAgent:
             else:
                 supporting.append(card)
         return supporting, challenging
+
+    def _update_source_reputation_node(
+        self, state: ClaimVerificationState
+    ) -> Dict[str, Any]:
+        """
+        [新节点 - 第 3 版修正]
+        遍历嵌套的 sources_config，使用卡尔曼滤波更新【原处】的 mean 和 variance 字段。
+        """
+        thread_id = state["thread_id"]
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "🧠 Updating source reputation scores (Nested Structure)..."
+        )
+
+        # 1. & 2. & 3. (计算 avg_cluster_scores 和 domain_updates - 此部分不变)
+        ranked_evidence: List[Dict[str, Any]] = state.get("ranked_evidence", [])
+        clusters = state.get("evidence_clusters")
+        cards: List[EvidenceCard] = state.get("evidence_cards", [])
+
+        if (
+            not ranked_evidence 
+            or not clusters 
+            or not clusters.get("category_map")
+            or not cards
+        ):
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "Skipping reputation update: Missing required state data."
+            )
+            return {}
+
+        ranker_scores_by_url = {
+            item.get("url"): item.get("score", 0.0) 
+            for item in ranked_evidence 
+            if item.get("url")
+        }
+
+        category_map = clusters.get("category_map", {})
+        cluster_score_accumulator: Dict[str, List[float]] = {}
+
+        for card_id, category_id in category_map.items():
+            try:
+                card_index = int(card_id.split("_")[-1])
+                card = cards[card_index]
+            except (IndexError, ValueError, TypeError):
+                continue
+            if not card.url:
+                continue
+            measurement_score = ranker_scores_by_url.get(card.url, 0.0)
+            if category_id not in cluster_score_accumulator:
+                cluster_score_accumulator[category_id] = []
+            cluster_score_accumulator[category_id].append(measurement_score)
+
+        avg_cluster_scores: Dict[str, float] = {}
+        for category_id, scores in cluster_score_accumulator.items():
+            avg_cluster_scores[category_id] = sum(scores) / len(scores) if scores else 0.0
+                
+        domain_updates: Dict[str, List[float]] = {}
+        for card_id, category_id in category_map.items():
+            if category_id not in avg_cluster_scores:
+                continue
+            try:
+                card_index = int(card_id.split("_")[-1])
+                card = cards[card_index]
+                domain = card.domain
+                if not domain:
+                    continue
+                measurement = avg_cluster_scores[category_id]
+                if domain not in domain_updates:
+                    domain_updates[domain] = []
+                domain_updates[domain].append(measurement)
+            except (IndexError, ValueError, TypeError):
+                continue
+
+        # --- 4. (卡尔曼滤波步骤) - 【重大修正】 ---
+        # 遍历 self.sources_config (内存), 找到并更新匹配的域名对象
+        
+        # --- 超参数 ---
+        MEASUREMENT_VARIANCE_R = 0.25 
+        PROCESS_NOISE_Q = 0.01
+        DEFAULT_MEAN = 0.4           
+        DEFAULT_VARIANCE = 0.5     
+             
+        updated_count = 0
+        
+        print(domain_updates.items())
+
+        # 4a. 遍历所有需要更新的域名 (来自 domain_updates)
+        for domain, measurements in domain_updates.items():
+            if not measurements:
+                continue
+            
+            domain_found_and_updated = False
+            
+            # 4b. 遍历 sources_config (例如 'official', 'news_wire'...)
+            for category_key, category_data in self.sources_config.items():
+                if not isinstance(category_data, dict) or "domains" not in category_data:
+                    continue
+                
+                # 4c. 遍历该类别下的 'domains' 列表
+                for domain_obj in category_data["domains"]:
+                    source_url_from_json = domain_obj.get("url")
+                    # 检查 'reuters.com' 是否在 'www.reuters.com' 中
+                    if isinstance(domain_obj, dict) and source_url_from_json and (source_url_from_json in domain):
+                        
+                        # 4d. 找到了！执行卡尔曼滤波
+                        x_k_minus_1 = domain_obj.get("mean", DEFAULT_MEAN)       # 旧均值
+                        P_k_minus_1 = domain_obj.get("variance", DEFAULT_VARIANCE) # 旧方差
+                        z_k = sum(measurements) / len(measurements) # 测量值
+
+                        P_k_predicted = P_k_minus_1 + PROCESS_NOISE_Q
+                        K = P_k_predicted / (P_k_predicted + MEASUREMENT_VARIANCE_R)
+                        x_k = x_k_minus_1 + K * (z_k - x_k_minus_1)
+                        P_k = (1 - K) * P_k_predicted
+                        
+                        # 4e. 直接在内存中修改 self.sources_config 的嵌套对象
+                        domain_obj["mean"] = round(x_k, 4)
+                        domain_obj["variance"] = round(P_k, 4)
+                        domain_obj["last_updated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                        
+                        updated_count += 1
+                        domain_found_and_updated = True
+                        break # 找到了，跳出内层循环
+                
+                if domain_found_and_updated:
+                    break # 跳出外层循环
+
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "✓ Corrected nested reputation update complete. Updated {} domain scores.", 
+            updated_count
+        )
+        
+        # 我们修改了 self.sources_config, 但节点不需要返回它
+        return {}
 
     def _format_cards_for_prompt(self, cards: List[EvidenceCard], limit: int = 3) -> str:
         if not cards:
@@ -1754,6 +2084,7 @@ class FactCheckAgent:
                 "official_sources_needed": official_needed,
             }
 
+        # --- 修正后的代码 (第 1106 行) ---
         logger.bind(component="agent", thread_id=thread_id).info(
             "🔄 Evaluation decision={} notes={}", decision, decision_notes
         )
@@ -2570,6 +2901,33 @@ class FactCheckAgent:
     def _generate_request_id(self) -> str:
         """Generate unique request ID."""
         return str(uuid.uuid4())
+    
+    def save_source_scores(self) -> bool:
+        """
+        [已修正] 将内存中【整个】被修改的 sources_config 持久化保存回 sources.json 文件。
+        (此版本假定 self.sources_config 已在节点中被原地修改)
+        """
+        if not hasattr(self, "sources_config"):
+            logger.error("Cannot save scores: sources_config is not initialized.")
+            return False
+            
+        try:
+            config_path = self.settings.sources_config_path
+            
+            # 以 "w" 模式 (写入/覆盖) 打开文件
+            # 注意：这依赖于 main.py 中的 Lock 来防止并发写入
+            with open(config_path, "w", encoding="utf-8") as f:
+                
+                # 直接将内存中的整个 config 写回文件
+                json.dump(self.sources_config, f, indent=2, ensure_ascii=False)
+                
+            # 修复了日志格式错误 ( %s -> {} )
+            logger.info("Successfully saved updated reputation scores to {}", config_path)
+            return True
+            
+        except Exception as e:
+            logger.error("Failed to save reputation scores to {}: {}", config_path, e)
+            return False
 
 
 def create_agent() -> FactCheckAgent:

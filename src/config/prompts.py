@@ -155,7 +155,7 @@ SEARCHER_PROMPT_TEMPLATE = """当前搜索步骤：{step_name}
 """
 
 
-EVIDENCE_RANKER_PROMPT = """你是证据排序器。评估证据段落与主张的相关性。
+EVIDENCE_RANKER_PROMPT = """ 你是证据排序器。评估证据段落与主张的相关性。
 
 目标主张：{claim}
 关键要素：{key_elements}
@@ -182,7 +182,6 @@ EVIDENCE_RANKER_PROMPT = """你是证据排序器。评估证据段落与主张�
 
 要求：
 - 按分数从高到低排序
-- 只返回Top-5，即使有更多候选
 - 分数必须在0-1之间
 """
 

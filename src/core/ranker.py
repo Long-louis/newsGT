@@ -59,7 +59,7 @@ class EvidenceRanker:
         for evidence in evidence_list:
             evidence["tier"] = self._get_tier_for_url(evidence.get("url", ""))
             evidence["tier_score"] = self._get_tier_score(evidence["tier"])
-        
+
         # Format evidence for LLM
         passages_text = self._format_evidence_for_llm(evidence_list)
         logger.bind(component="ranker", thread_id=thread_id or "na").info(
@@ -98,6 +98,8 @@ class EvidenceRanker:
             
             ranked_evidence = json.loads(content)
             
+            print("ranked_evidence",len(ranked_evidence))
+
             if not isinstance(ranked_evidence, list):
                 # Fallback to rule-based ranking
                 logger.bind(component="ranker", thread_id=thread_id or "na").warning(
@@ -166,7 +168,7 @@ class EvidenceRanker:
         
         # Format top 5
         ranked = []
-        for score, evidence in scored_evidence[:5]:
+        for score, evidence in scored_evidence[:]:
             ranked.append({
                 "passage": evidence.get("snippet", ""),
                 "score": score,
@@ -176,8 +178,8 @@ class EvidenceRanker:
                 "tier": evidence.get("tier", "unknown"),
                 "reasoning": f"Score {score:.2f} based on tier, keyword match, and recency"
             })
-        
-        return ranked
+        print(len(ranked))
+        return ranked[:5]
     
     def _get_tier_for_url(self, url: str) -> str:
         """Determine tier for a URL based on domain"""

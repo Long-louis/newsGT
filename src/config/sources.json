@@ -7,58 +7,119 @@
       {
         "url": "nature.com",
         "name": "Nature",
-        "categories": ["science", "academic", "global"],
+        "categories": [
+          "science",
+          "academic",
+          "global"
+        ],
         "region": "global",
-        "description": "世界顶级综合性科学期刊，IF: 64.8"
+        "description": "世界顶级综合性科学期刊，IF: 64.8",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "science.org",
         "name": "Science",
-        "categories": ["science", "academic", "usa", "north_america"],
+        "categories": [
+          "science",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国科学促进会AAAS旗下顶级期刊，IF: 56.9"
+        "description": "美国科学促进会AAAS旗下顶级期刊，IF: 56.9",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "cell.com",
         "name": "Cell",
-        "categories": ["science", "biology", "health", "academic", "usa", "north_america"],
+        "categories": [
+          "science",
+          "biology",
+          "health",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "顶级生命科学期刊，IF: 64.5"
+        "description": "顶级生命科学期刊，IF: 64.5",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "thelancet.com",
         "name": "The Lancet",
-        "categories": ["health", "medicine", "academic", "uk", "europe"],
+        "categories": [
+          "health",
+          "medicine",
+          "academic",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "世界顶级医学期刊，IF: 168.9"
+        "description": "世界顶级医学期刊，IF: 168.9",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "nejm.org",
         "name": "New England Journal of Medicine",
-        "categories": ["health", "medicine", "academic", "usa", "north_america"],
+        "categories": [
+          "health",
+          "medicine",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国顶级医学期刊，IF: 158.5"
+        "description": "美国顶级医学期刊，IF: 158.5",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "jamanetwork.com",
         "name": "JAMA",
-        "categories": ["health", "medicine", "academic", "usa", "north_america"],
+        "categories": [
+          "health",
+          "medicine",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国医学会杂志，IF: 120.7"
+        "description": "美国医学会杂志，IF: 120.7",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "bmj.com",
         "name": "BMJ",
-        "categories": ["health", "medicine", "academic", "uk", "europe"],
+        "categories": [
+          "health",
+          "medicine",
+          "academic",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "英国医学杂志，IF: 105.7"
+        "description": "英国医学杂志，IF: 105.7",
+        "mean": 1.0,
+        "variance": 0.3
       },
       {
         "url": "pnas.org",
         "name": "PNAS",
-        "categories": ["science", "academic", "usa", "north_america"],
+        "categories": [
+          "science",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国国家科学院院刊，IF: 12.8"
+        "description": "美国国家科学院院刊，IF: 12.8",
+        "mean": 1.0,
+        "variance": 0.3
       }
     ]
   },
@@ -70,212 +131,444 @@
       {
         "url": "sec.gov",
         "name": "美国证券交易委员会",
-        "categories": ["finance", "regulation", "official", "usa", "north_america"],
+        "categories": [
+          "finance",
+          "regulation",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国证券监管机构，发布上市公司财报和监管文件"
+        "description": "美国证券监管机构，发布上市公司财报和监管文件",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "fda.gov",
         "name": "美国食品药品监督管理局",
-        "categories": ["health", "medicine", "regulation", "official", "usa", "north_america"],
+        "categories": [
+          "health",
+          "medicine",
+          "regulation",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国药品和食品安全监管机构"
+        "description": "美国药品和食品安全监管机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "cdc.gov",
         "name": "美国疾病控制与预防中心",
-        "categories": ["health", "medicine", "official", "usa", "north_america"],
+        "categories": [
+          "health",
+          "medicine",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国公共卫生机构"
+        "description": "美国公共卫生机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "nih.gov",
         "name": "美国国立卫生研究院",
-        "categories": ["health", "science", "research", "official", "usa", "north_america"],
+        "categories": [
+          "health",
+          "science",
+          "research",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国医学研究机构"
+        "description": "美国医学研究机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "treasury.gov",
         "name": "美国财政部",
-        "categories": ["finance", "economy", "official", "usa", "north_america"],
+        "categories": [
+          "finance",
+          "economy",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国财政部门"
+        "description": "美国财政部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "justice.gov",
         "name": "美国司法部",
-        "categories": ["law", "official", "usa", "north_america"],
+        "categories": [
+          "law",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国司法部门"
+        "description": "美国司法部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "defense.gov",
         "name": "美国国防部",
-        "categories": ["military", "official", "usa", "north_america"],
+        "categories": [
+          "military",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国国防部门"
+        "description": "美国国防部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "energy.gov",
         "name": "美国能源部",
-        "categories": ["energy", "environment", "official", "usa", "north_america"],
+        "categories": [
+          "energy",
+          "environment",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国能源部门"
+        "description": "美国能源部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "epa.gov",
         "name": "美国环保署",
-        "categories": ["environment", "regulation", "official", "usa", "north_america"],
+        "categories": [
+          "environment",
+          "regulation",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国环境保护机构"
+        "description": "美国环境保护机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "ed.gov",
         "name": "美国教育部",
-        "categories": ["education", "official", "usa", "north_america"],
+        "categories": [
+          "education",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国教育部门"
+        "description": "美国教育部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "whitehouse.gov",
         "name": "美国白宫",
-        "categories": ["politics", "official", "usa", "north_america"],
+        "categories": [
+          "politics",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国总统办公室"
+        "description": "美国总统办公室",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "state.gov",
         "name": "美国国务院",
-        "categories": ["politics", "international", "official", "usa", "north_america"],
+        "categories": [
+          "politics",
+          "international",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国外交部门"
+        "description": "美国外交部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "nasa.gov",
         "name": "美国航空航天局",
-        "categories": ["science", "technology", "space", "official", "usa", "north_america"],
+        "categories": [
+          "science",
+          "technology",
+          "space",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国航天机构"
+        "description": "美国航天机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "noaa.gov",
         "name": "美国国家海洋和大气管理局",
-        "categories": ["environment", "climate", "science", "official", "usa", "north_america"],
+        "categories": [
+          "environment",
+          "climate",
+          "science",
+          "official",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国气象海洋机构"
+        "description": "美国气象海洋机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "csrc.gov.cn",
         "name": "中国证监会",
-        "categories": ["finance", "regulation", "official", "china", "asia"],
+        "categories": [
+          "finance",
+          "regulation",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国证券监管机构"
+        "description": "中国证券监管机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "mof.gov.cn",
         "name": "中国财政部",
-        "categories": ["finance", "economy", "official", "china", "asia"],
+        "categories": [
+          "finance",
+          "economy",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财政部门"
+        "description": "中国财政部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "ndrc.gov.cn",
         "name": "中国发改委",
-        "categories": ["economy", "policy", "official", "china", "asia"],
+        "categories": [
+          "economy",
+          "policy",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国国家发展和改革委员会"
+        "description": "中国国家发展和改革委员会",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "mee.gov.cn",
         "name": "中国生态环境部",
-        "categories": ["environment", "regulation", "official", "china", "asia"],
+        "categories": [
+          "environment",
+          "regulation",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国环境保护部门"
+        "description": "中国环境保护部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "moe.gov.cn",
         "name": "中国教育部",
-        "categories": ["education", "official", "china", "asia"],
+        "categories": [
+          "education",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国教育部门"
+        "description": "中国教育部门",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "most.gov.cn",
         "name": "中国科技部",
-        "categories": ["science", "technology", "official", "china", "asia"],
+        "categories": [
+          "science",
+          "technology",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科学技术部"
+        "description": "中国科学技术部",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "pbc.gov.cn",
         "name": "中国人民银行",
-        "categories": ["finance", "banking", "official", "china", "asia"],
+        "categories": [
+          "finance",
+          "banking",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国中央银行"
+        "description": "中国中央银行",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "nhc.gov.cn",
         "name": "中国卫健委",
-        "categories": ["health", "medicine", "official", "china", "asia"],
+        "categories": [
+          "health",
+          "medicine",
+          "official",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国国家卫生健康委员会"
+        "description": "中国国家卫生健康委员会",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "who.int",
         "name": "世界卫生组织",
-        "categories": ["health", "medicine", "official", "global"],
+        "categories": [
+          "health",
+          "medicine",
+          "official",
+          "global"
+        ],
         "region": "global",
-        "description": "联合国卫生机构"
+        "description": "联合国卫生机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "un.org",
         "name": "联合国",
-        "categories": ["politics", "international", "official", "global"],
+        "categories": [
+          "politics",
+          "international",
+          "official",
+          "global"
+        ],
         "region": "global",
-        "description": "国际组织"
+        "description": "国际组织",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "imf.org",
         "name": "国际货币基金组织",
-        "categories": ["finance", "economy", "official", "global"],
+        "categories": [
+          "finance",
+          "economy",
+          "official",
+          "global"
+        ],
         "region": "global",
-        "description": "国际金融机构"
+        "description": "国际金融机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "worldbank.org",
         "name": "世界银行",
-        "categories": ["finance", "economy", "development", "official", "global"],
+        "categories": [
+          "finance",
+          "economy",
+          "development",
+          "official",
+          "global"
+        ],
         "region": "global",
-        "description": "国际开发机构"
+        "description": "国际开发机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "wto.org",
         "name": "世界贸易组织",
-        "categories": ["business", "trade", "official", "global"],
+        "categories": [
+          "business",
+          "trade",
+          "official",
+          "global"
+        ],
         "region": "global",
-        "description": "国际贸易机构"
+        "description": "国际贸易机构",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "oecd.org",
         "name": "经合组织",
-        "categories": ["economy", "policy", "official", "global"],
+        "categories": [
+          "economy",
+          "policy",
+          "official",
+          "global"
+        ],
         "region": "global",
-        "description": "经济合作与发展组织"
+        "description": "经济合作与发展组织",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "ecb.europa.eu",
         "name": "欧洲央行",
-        "categories": ["finance", "banking", "official", "europe"],
+        "categories": [
+          "finance",
+          "banking",
+          "official",
+          "europe"
+        ],
         "region": "europe",
-        "description": "欧元区中央银行"
+        "description": "欧元区中央银行",
+        "mean": 0.98,
+        "variance": 0.3
       },
       {
         "url": "europa.eu",
         "name": "欧盟",
-        "categories": ["politics", "economy", "official", "europe"],
+        "categories": [
+          "politics",
+          "economy",
+          "official",
+          "europe"
+        ],
         "region": "europe",
-        "description": "欧洲联盟官方网站"
+        "description": "欧洲联盟官方网站",
+        "mean": 0.98,
+        "variance": 0.3
       }
     ]
   },
@@ -287,79 +580,167 @@
       {
         "url": "reuters.com",
         "name": "路透社",
-        "categories": ["news_wire", "mainstream", "global"],
+        "categories": [
+          "news_wire",
+          "mainstream",
+          "global"
+        ],
         "region": "global",
-        "description": "国际知名通讯社"
+        "description": "国际知名通讯社",
+        "mean": 0.5233,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T05:46:24Z"
       },
       {
         "url": "apnews.com",
         "name": "美联社",
-        "categories": ["news_wire", "mainstream", "usa", "north_america"],
+        "categories": [
+          "news_wire",
+          "mainstream",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国通讯社"
+        "description": "美国通讯社",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "afp.com",
         "name": "法新社",
-        "categories": ["news_wire", "mainstream", "france", "europe"],
+        "categories": [
+          "news_wire",
+          "mainstream",
+          "france",
+          "europe"
+        ],
         "region": "europe",
-        "description": "法国通讯社"
+        "description": "法国通讯社",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "bloomberg.com",
         "name": "彭博社",
-        "categories": ["news_wire", "finance", "business", "usa", "north_america"],
+        "categories": [
+          "news_wire",
+          "finance",
+          "business",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国财经通讯社"
+        "description": "美国财经通讯社",
+        "mean": 0.6725,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T05:46:24Z"
       },
       {
         "url": "xinhuanet.com",
         "name": "新华社",
-        "categories": ["news_wire", "official", "china", "mainstream", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "mainstream",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国国家通讯社"
+        "description": "中国国家通讯社",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "news.cn",
         "name": "新华网",
-        "categories": ["news_wire", "official", "china", "mainstream", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "mainstream",
+          "asia"
+        ],
         "region": "china",
-        "description": "新华社官方网站"
+        "description": "新华社官方网站",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "people.com.cn",
         "name": "人民日报/人民网",
-        "categories": ["news_wire", "official", "china", "mainstream", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "mainstream",
+          "asia"
+        ],
         "region": "china",
-        "description": "中共中央机关报"
+        "description": "中共中央机关报",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "chinadaily.com.cn",
         "name": "中国日报",
-        "categories": ["news_wire", "official", "china", "international", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "international",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国国家英文日报"
+        "description": "中国国家英文日报",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "chinanews.com.cn",
         "name": "中国新闻社/中新网",
-        "categories": ["news_wire", "official", "china", "mainstream", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "mainstream",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国第二大国家通讯社"
+        "description": "中国第二大国家通讯社",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "gmw.cn",
         "name": "光明日报/光明网",
-        "categories": ["news_wire", "official", "china", "culture", "education", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "culture",
+          "education",
+          "asia"
+        ],
         "region": "china",
-        "description": "中央文化教育类报纸"
+        "description": "中央文化教育类报纸",
+        "mean": 0.95,
+        "variance": 0.3
       },
       {
         "url": "ce.cn",
         "name": "经济日报/中国经济网",
-        "categories": ["news_wire", "official", "china", "finance", "economy", "asia"],
+        "categories": [
+          "news_wire",
+          "official",
+          "china",
+          "finance",
+          "economy",
+          "asia"
+        ],
         "region": "china",
-        "description": "中央财经类报纸"
+        "description": "中央财经类报纸",
+        "mean": 0.95,
+        "variance": 0.3
       }
     ]
   },
@@ -371,184 +752,378 @@
       {
         "url": "bbc.com",
         "name": "BBC",
-        "categories": ["mainstream", "news", "uk", "europe"],
+        "categories": [
+          "mainstream",
+          "news",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "英国广播公司"
+        "description": "英国广播公司",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "bbc.co.uk",
         "name": "BBC UK",
-        "categories": ["mainstream", "news", "uk", "europe"],
+        "categories": [
+          "mainstream",
+          "news",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "BBC英国站"
+        "description": "BBC英国站",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "cnn.com",
         "name": "CNN",
-        "categories": ["mainstream", "news", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "news",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国有线电视新闻网"
+        "description": "美国有线电视新闻网",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "nytimes.com",
         "name": "纽约时报",
-        "categories": ["mainstream", "news", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "news",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国主流报纸"
+        "description": "美国主流报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "washingtonpost.com",
         "name": "华盛顿邮报",
-        "categories": ["mainstream", "news", "politics", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "news",
+          "politics",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国主流报纸"
+        "description": "美国主流报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "wsj.com",
         "name": "华尔街日报",
-        "categories": ["mainstream", "finance", "business", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "finance",
+          "business",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国财经报纸"
+        "description": "美国财经报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "ft.com",
         "name": "金融时报",
-        "categories": ["mainstream", "finance", "business", "uk", "europe"],
+        "categories": [
+          "mainstream",
+          "finance",
+          "business",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "英国财经报纸"
+        "description": "英国财经报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "theguardian.com",
         "name": "卫报",
-        "categories": ["mainstream", "news", "uk", "europe"],
+        "categories": [
+          "mainstream",
+          "news",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "英国主流报纸"
+        "description": "英国主流报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "economist.com",
         "name": "经济学人",
-        "categories": ["mainstream", "finance", "economy", "politics", "uk", "europe"],
+        "categories": [
+          "mainstream",
+          "finance",
+          "economy",
+          "politics",
+          "uk",
+          "europe"
+        ],
         "region": "europe",
-        "description": "英国财经杂志"
+        "description": "英国财经杂志",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "time.com",
         "name": "时代周刊",
-        "categories": ["mainstream", "news", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "news",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国新闻杂志"
+        "description": "美国新闻杂志",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "npr.org",
         "name": "美国国家公共电台",
-        "categories": ["mainstream", "news", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "news",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国公共广播"
+        "description": "美国公共广播",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "pbs.org",
         "name": "美国公共广播公司",
-        "categories": ["mainstream", "news", "usa", "north_america"],
+        "categories": [
+          "mainstream",
+          "news",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "美国公共电视"
+        "description": "美国公共电视",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "aljazeera.com",
         "name": "半岛电视台",
-        "categories": ["mainstream", "news", "middle_east", "international"],
+        "categories": [
+          "mainstream",
+          "news",
+          "middle_east",
+          "international"
+        ],
         "region": "middle_east",
-        "description": "卡塔尔国际媒体"
+        "description": "卡塔尔国际媒体",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "dw.com",
         "name": "德国之声",
-        "categories": ["mainstream", "news", "germany", "europe"],
+        "categories": [
+          "mainstream",
+          "news",
+          "germany",
+          "europe"
+        ],
         "region": "europe",
-        "description": "德国国际媒体"
+        "description": "德国国际媒体",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "france24.com",
         "name": "法国24",
-        "categories": ["mainstream", "news", "france", "europe"],
+        "categories": [
+          "mainstream",
+          "news",
+          "france",
+          "europe"
+        ],
         "region": "europe",
-        "description": "法国国际媒体"
+        "description": "法国国际媒体",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "cctv.com",
         "name": "央视网/CCTV",
-        "categories": ["mainstream", "official", "china", "news", "asia"],
+        "categories": [
+          "mainstream",
+          "official",
+          "china",
+          "news",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国中央电视台"
+        "description": "中国中央电视台",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "cnr.cn",
         "name": "央广网",
-        "categories": ["mainstream", "official", "china", "news", "asia"],
+        "categories": [
+          "mainstream",
+          "official",
+          "china",
+          "news",
+          "asia"
+        ],
         "region": "china",
-        "description": "中央人民广播电台"
+        "description": "中央人民广播电台",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "cri.cn",
         "name": "国际在线",
-        "categories": ["mainstream", "official", "china", "international", "asia"],
+        "categories": [
+          "mainstream",
+          "official",
+          "china",
+          "international",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国国际广播电台"
+        "description": "中国国际广播电台",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "huanqiu.com",
         "name": "环球时报/环球网",
-        "categories": ["mainstream", "international", "china", "news", "asia"],
+        "categories": [
+          "mainstream",
+          "international",
+          "china",
+          "news",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国国际新闻媒体"
+        "description": "中国国际新闻媒体",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "scmp.com",
         "name": "南华早报",
-        "categories": ["mainstream", "china", "hongkong", "asia"],
+        "categories": [
+          "mainstream",
+          "china",
+          "hongkong",
+          "asia"
+        ],
         "region": "asia",
-        "description": "香港英文报纸"
+        "description": "香港英文报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "straitstimes.com",
         "name": "海峡时报",
-        "categories": ["mainstream", "singapore", "asia"],
+        "categories": [
+          "mainstream",
+          "singapore",
+          "asia"
+        ],
         "region": "asia",
-        "description": "新加坡主流报纸"
+        "description": "新加坡主流报纸",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "bjnews.com.cn",
         "name": "新京报",
-        "categories": ["mainstream", "news", "china", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "北京主流都市报"
+        "description": "北京主流都市报",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "163.com",
         "name": "网易新闻",
-        "categories": ["mainstream", "news", "china", "internet", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "internet",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国门户网站新闻"
+        "description": "中国门户网站新闻",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "sina.com.cn",
         "name": "新浪新闻",
-        "categories": ["mainstream", "news", "china", "internet", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "internet",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国门户网站新闻"
+        "description": "中国门户网站新闻",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "sohu.com",
         "name": "搜狐新闻",
-        "categories": ["mainstream", "news", "china", "internet", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "internet",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国门户网站新闻"
+        "description": "中国门户网站新闻",
+        "mean": 0.85,
+        "variance": 0.3
       },
       {
         "url": "ifeng.com",
         "name": "凤凰网",
-        "categories": ["mainstream", "news", "china", "internet", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "internet",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国综合新闻网站"
+        "description": "中国综合新闻网站",
+        "mean": 0.85,
+        "variance": 0.3
       }
     ]
   },
@@ -560,177 +1135,362 @@
       {
         "url": "eastday.com",
         "name": "东方网",
-        "categories": ["mainstream", "news", "china", "shanghai", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "shanghai",
+          "asia"
+        ],
         "region": "china",
-        "description": "上海市级媒体"
+        "description": "上海市级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "jfdaily.com",
         "name": "解放日报",
-        "categories": ["mainstream", "news", "china", "shanghai", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "shanghai",
+          "asia"
+        ],
         "region": "china",
-        "description": "上海市委机关报"
+        "description": "上海市委机关报",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "bjd.com.cn",
         "name": "北京日报",
-        "categories": ["mainstream", "news", "china", "beijing", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "beijing",
+          "asia"
+        ],
         "region": "china",
-        "description": "北京市委机关报"
+        "description": "北京市委机关报",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "takungpao.com",
         "name": "大公报",
-        "categories": ["mainstream", "news", "china", "hongkong", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "hongkong",
+          "asia"
+        ],
         "region": "asia",
-        "description": "香港主流报纸"
+        "description": "香港主流报纸",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "wenweipo.com",
         "name": "文汇报",
-        "categories": ["mainstream", "news", "china", "hongkong", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "hongkong",
+          "asia"
+        ],
         "region": "asia",
-        "description": "香港主流报纸"
+        "description": "香港主流报纸",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "southcn.com",
         "name": "南方网",
-        "categories": ["mainstream", "news", "china", "guangdong", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "guangdong",
+          "asia"
+        ],
         "region": "china",
-        "description": "广东省级媒体"
+        "description": "广东省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "nanfangdaily.com.cn",
         "name": "南方日报",
-        "categories": ["mainstream", "news", "china", "guangdong", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "guangdong",
+          "asia"
+        ],
         "region": "china",
-        "description": "广东省委机关报"
+        "description": "广东省委机关报",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "ycwb.com",
         "name": "羊城晚报",
-        "categories": ["mainstream", "news", "china", "guangdong", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "guangdong",
+          "asia"
+        ],
         "region": "china",
-        "description": "广州主流报纸"
+        "description": "广州主流报纸",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "zjol.com.cn",
         "name": "浙江在线",
-        "categories": ["mainstream", "news", "china", "zhejiang", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "zhejiang",
+          "asia"
+        ],
         "region": "china",
-        "description": "浙江省级媒体"
+        "description": "浙江省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "jschina.com.cn",
         "name": "中国江苏网",
-        "categories": ["mainstream", "news", "china", "jiangsu", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "jiangsu",
+          "asia"
+        ],
         "region": "china",
-        "description": "江苏省级媒体"
+        "description": "江苏省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "dzwww.com",
         "name": "大众网",
-        "categories": ["mainstream", "news", "china", "shandong", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "shandong",
+          "asia"
+        ],
         "region": "china",
-        "description": "山东省级媒体"
+        "description": "山东省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "cnhubei.com",
         "name": "荆楚网",
-        "categories": ["mainstream", "news", "china", "hubei", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "hubei",
+          "asia"
+        ],
         "region": "china",
-        "description": "湖北省级媒体"
+        "description": "湖北省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "rednet.cn",
         "name": "红网",
-        "categories": ["mainstream", "news", "china", "hunan", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "hunan",
+          "asia"
+        ],
         "region": "china",
-        "description": "湖南省级媒体"
+        "description": "湖南省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "scdaily.cn",
         "name": "四川日报",
-        "categories": ["mainstream", "news", "china", "sichuan", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "sichuan",
+          "asia"
+        ],
         "region": "china",
-        "description": "四川省委机关报"
+        "description": "四川省委机关报",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "sxdaily.com.cn",
         "name": "陕西日报",
-        "categories": ["mainstream", "news", "china", "shaanxi", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "shaanxi",
+          "asia"
+        ],
         "region": "china",
-        "description": "陕西省委机关报"
+        "description": "陕西省委机关报",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "dahe.cn",
         "name": "大河网",
-        "categories": ["mainstream", "news", "china", "henan", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "henan",
+          "asia"
+        ],
         "region": "china",
-        "description": "河南省级媒体"
+        "description": "河南省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "henandaily.cn",
         "name": "河南日报",
-        "categories": ["mainstream", "news", "china", "henan", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "henan",
+          "asia"
+        ],
         "region": "china",
-        "description": "河南省委机关报"
+        "description": "河南省委机关报",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "hebnews.cn",
         "name": "河北新闻网",
-        "categories": ["mainstream", "news", "china", "hebei", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "hebei",
+          "asia"
+        ],
         "region": "china",
-        "description": "河北省级媒体"
+        "description": "河北省级媒体",
+        "mean": 0.82,
+        "variance": 0.3
       },
       {
         "url": "chinanews.com",
         "name": "中国新闻网",
-        "categories": ["mainstream", "news", "china", "asia"],
+        "categories": [
+          "mainstream",
+          "news",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中新社旗下新闻网站"
+        "description": "中新社旗下新闻网站",
+        "mean": 0.82,
+        "variance": 0.3
       }
     ]
   },
   "academic_general": {
     "name": "学术期刊",
-    "score": 0.90,
+    "score": 0.9,
     "description": "一般学术期刊和专业出版物",
     "domains": [
       {
         "url": "plos.org",
         "name": "PLOS",
-        "categories": ["science", "health", "academic", "usa", "north_america"],
+        "categories": [
+          "science",
+          "health",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "开放获取学术期刊"
+        "description": "开放获取学术期刊",
+        "mean": 0.9,
+        "variance": 0.3
       },
       {
         "url": "arxiv.org",
         "name": "arXiv",
-        "categories": ["science", "technology", "academic", "usa", "north_america"],
+        "categories": [
+          "science",
+          "technology",
+          "academic",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "预印本论文库"
+        "description": "预印本论文库",
+        "mean": 0.9,
+        "variance": 0.3
       },
       {
         "url": "sciencedirect.com",
         "name": "ScienceDirect",
-        "categories": ["science", "academic", "global"],
+        "categories": [
+          "science",
+          "academic",
+          "global"
+        ],
         "region": "global",
-        "description": "Elsevier学术数据库"
+        "description": "Elsevier学术数据库",
+        "mean": 0.9,
+        "variance": 0.3
       },
       {
         "url": "springer.com",
         "name": "Springer",
-        "categories": ["science", "academic", "global"],
+        "categories": [
+          "science",
+          "academic",
+          "global"
+        ],
         "region": "global",
-        "description": "施普林格出版社"
+        "description": "施普林格出版社",
+        "mean": 0.9,
+        "variance": 0.3
       },
       {
         "url": "wiley.com",
         "name": "Wiley",
-        "categories": ["science", "academic", "global"],
+        "categories": [
+          "science",
+          "academic",
+          "global"
+        ],
         "region": "global",
-        "description": "威利出版社"
+        "description": "威利出版社",
+        "mean": 0.9,
+        "variance": 0.3
       }
     ]
   },
@@ -742,213 +1502,472 @@
       {
         "url": "techcrunch.com",
         "name": "TechCrunch",
-        "categories": ["technology", "startup", "business", "industry", "usa", "north_america"],
+        "categories": [
+          "technology",
+          "startup",
+          "business",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "科技创业媒体"
+        "description": "科技创业媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "wired.com",
         "name": "Wired",
-        "categories": ["technology", "science", "culture", "industry", "usa", "north_america"],
+        "categories": [
+          "technology",
+          "science",
+          "culture",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "科技文化杂志"
+        "description": "科技文化杂志",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "theverge.com",
         "name": "The Verge",
-        "categories": ["technology", "science", "industry", "usa", "north_america"],
+        "categories": [
+          "technology",
+          "science",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "科技新闻网站"
+        "description": "科技新闻网站",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "arstechnica.com",
         "name": "Ars Technica",
-        "categories": ["technology", "science", "industry", "usa", "north_america"],
+        "categories": [
+          "technology",
+          "science",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "科技新闻网站"
+        "description": "科技新闻网站",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "cnbc.com",
         "name": "CNBC",
-        "categories": ["finance", "business", "industry", "usa", "north_america"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "财经电视媒体"
+        "description": "财经电视媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "marketwatch.com",
         "name": "MarketWatch",
-        "categories": ["finance", "business", "industry", "usa", "north_america"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "财经新闻网站"
+        "description": "财经新闻网站",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "forbes.com",
         "name": "福布斯",
-        "categories": ["business", "finance", "industry", "usa", "north_america"],
+        "categories": [
+          "business",
+          "finance",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "商业杂志"
+        "description": "商业杂志",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "fortune.com",
         "name": "财富杂志",
-        "categories": ["business", "finance", "industry", "usa", "north_america"],
+        "categories": [
+          "business",
+          "finance",
+          "industry",
+          "usa",
+          "north_america"
+        ],
         "region": "usa",
-        "description": "商业杂志"
+        "description": "商业杂志",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "caixin.com",
         "name": "财新网",
-        "categories": ["finance", "investigative", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "investigative",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国权威财经媒体"
+        "description": "中国权威财经媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "caijing.com.cn",
         "name": "财经网",
-        "categories": ["finance", "business", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财经媒体"
+        "description": "中国财经媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "thepaper.cn",
         "name": "澎湃新闻",
-        "categories": ["news", "investigative", "china", "asia"],
+        "categories": [
+          "news",
+          "investigative",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国综合新闻媒体"
+        "description": "中国综合新闻媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "yicai.com",
         "name": "第一财经",
-        "categories": ["finance", "business", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财经媒体"
+        "description": "中国财经媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "jiemian.com",
         "name": "界面新闻",
-        "categories": ["business", "finance", "industry", "china", "asia"],
+        "categories": [
+          "business",
+          "finance",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国商业新闻媒体"
+        "description": "中国商业新闻媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "36kr.com",
         "name": "36氪",
-        "categories": ["technology", "startup", "business", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "startup",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科技创投媒体"
+        "description": "中国科技创投媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "wallstreetcn.com",
         "name": "华尔街见闻",
-        "categories": ["finance", "global", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "global",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财经媒体"
+        "description": "中国财经媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "cls.cn",
         "name": "财联社",
-        "categories": ["finance", "business", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财经新闻平台"
+        "description": "中国财经新闻平台",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "21jingji.com",
         "name": "21世纪经济报道",
-        "categories": ["finance", "business", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财经报纸"
+        "description": "中国财经报纸",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "nbd.com.cn",
         "name": "每日经济新闻",
-        "categories": ["finance", "business", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国财经媒体"
+        "description": "中国财经媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "ccstock.cn",
         "name": "中国证券报",
-        "categories": ["finance", "securities", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "securities",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国证券市场官方报纸"
+        "description": "中国证券市场官方报纸",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "cs.com.cn",
         "name": "中证网",
-        "categories": ["finance", "securities", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "securities",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国证券报官网"
+        "description": "中国证券报官网",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "cnstock.com",
         "name": "上海证券报",
-        "categories": ["finance", "securities", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "securities",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国证券市场权威报纸"
+        "description": "中国证券市场权威报纸",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "stcn.com",
         "name": "证券时报",
-        "categories": ["finance", "securities", "industry", "china", "asia"],
+        "categories": [
+          "finance",
+          "securities",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国证券市场主流报纸"
+        "description": "中国证券市场主流报纸",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "ithome.com",
         "name": "IT之家",
-        "categories": ["technology", "internet", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "internet",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科技媒体"
+        "description": "中国科技媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "leiphone.com",
         "name": "雷锋网",
-        "categories": ["technology", "ai", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "ai",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国AI科技媒体"
+        "description": "中国AI科技媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "geekpark.net",
         "name": "极客公园",
-        "categories": ["technology", "startup", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "startup",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科技创新媒体"
+        "description": "中国科技创新媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "tmtpost.com",
         "name": "钛媒体",
-        "categories": ["technology", "business", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国TMT科技媒体"
+        "description": "中国TMT科技媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "huxiu.com",
         "name": "虎嗅",
-        "categories": ["technology", "business", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科技商业媒体"
+        "description": "中国科技商业媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "pingwest.com",
         "name": "品玩",
-        "categories": ["technology", "business", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "business",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科技媒体"
+        "description": "中国科技媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "ifanr.com",
         "name": "爱范儿",
-        "categories": ["technology", "consumer", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "consumer",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国科技消费媒体"
+        "description": "中国科技消费媒体",
+        "mean": 0.75,
+        "variance": 0.3
       },
       {
         "url": "donews.com",
         "name": "DoNews",
-        "categories": ["technology", "internet", "industry", "china", "asia"],
+        "categories": [
+          "technology",
+          "internet",
+          "industry",
+          "china",
+          "asia"
+        ],
         "region": "china",
-        "description": "中国互联网媒体"
+        "description": "中国互联网媒体",
+        "mean": 0.75,
+        "variance": 0.3
       }
     ]
+  },
+  "reputation_scores": {
+    "www.bloomberg.com": {
+      "mean": 0.4905,
+      "variance": 0.0782,
+      "last_updated": "2025-11-10T05:23:01Z"
+    },
+    "links.message.bloomberg.com": {
+      "mean": 0.4403,
+      "variance": 0.1678,
+      "last_updated": "2025-11-10T04:29:05Z"
+    },
+    "www.reuters.com": {
+      "mean": 0.2325,
+      "variance": 0.0782,
+      "last_updated": "2025-11-10T05:23:01Z"
+    }
   }
 }

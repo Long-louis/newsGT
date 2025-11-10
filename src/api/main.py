@@ -2,6 +2,7 @@
 
 import time
 import uuid
+import asyncio  # --- 1. MODIFICATION: 导入 asyncio ---
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from src import __version__
 
 # Global agent instance
 agent = None
+file_save_lock = asyncio.Lock()
 
 
 @asynccontextmanager
@@ -135,6 +137,19 @@ async def verify_claim(request: VerifyRequest):
             thread_id=thread_id
         )
         
+        if result.get("claims"):
+            async with file_save_lock:
+                try:
+                    # 在异步函数中安全地运行同步的(blocking)文件I/O
+                    # 这样它就不会阻塞服务器的主事件循环
+                    await asyncio.to_thread(agent.save_source_scores)
+                except Exception as e:
+                    # 即使保存失败，也不应阻止向用户返回结果
+                    # 但我们必须记录这个严重错误
+                    print(f"CRITICAL ERROR: Failed to save reputation scores: {e}")
+        # --- 自动保存结束 ---
+
+        
         metadata = result.get("metadata") or {}
         metadata["thread_id"] = thread_id
         result["metadata"] = metadata
@@ -196,4 +211,3 @@ if __name__ == "__main__":
         port=8000,
         reload=True
     )
-

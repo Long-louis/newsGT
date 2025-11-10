@@ -28,8 +28,9 @@
         ],
         "region": "usa",
         "description": "美国科学促进会AAAS旗下顶级期刊，IF: 56.9",
-        "mean": 1.0,
-        "variance": 0.3
+        "mean": 0.4464,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T08:29:09Z"
       },
       {
         "url": "cell.com",
@@ -140,8 +141,9 @@
         ],
         "region": "usa",
         "description": "美国证券监管机构，发布上市公司财报和监管文件",
-        "mean": 0.98,
-        "variance": 0.3
+        "mean": 0.3517,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T09:09:38Z"
       },
       {
         "url": "fda.gov",
@@ -156,7 +158,7 @@
         ],
         "region": "usa",
         "description": "美国药品和食品安全监管机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -171,7 +173,7 @@
         ],
         "region": "usa",
         "description": "美国公共卫生机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -187,7 +189,7 @@
         ],
         "region": "usa",
         "description": "美国医学研究机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -202,7 +204,7 @@
         ],
         "region": "usa",
         "description": "美国财政部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -216,7 +218,7 @@
         ],
         "region": "usa",
         "description": "美国司法部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -230,7 +232,7 @@
         ],
         "region": "usa",
         "description": "美国国防部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -245,7 +247,7 @@
         ],
         "region": "usa",
         "description": "美国能源部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -260,7 +262,7 @@
         ],
         "region": "usa",
         "description": "美国环境保护机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -274,7 +276,7 @@
         ],
         "region": "usa",
         "description": "美国教育部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -288,7 +290,7 @@
         ],
         "region": "usa",
         "description": "美国总统办公室",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -303,7 +305,7 @@
         ],
         "region": "usa",
         "description": "美国外交部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -319,7 +321,7 @@
         ],
         "region": "usa",
         "description": "美国航天机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -335,7 +337,7 @@
         ],
         "region": "usa",
         "description": "美国气象海洋机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -350,7 +352,7 @@
         ],
         "region": "china",
         "description": "中国证券监管机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -365,7 +367,7 @@
         ],
         "region": "china",
         "description": "中国财政部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -380,7 +382,7 @@
         ],
         "region": "china",
         "description": "中国国家发展和改革委员会",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -395,7 +397,7 @@
         ],
         "region": "china",
         "description": "中国环境保护部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -409,7 +411,7 @@
         ],
         "region": "china",
         "description": "中国教育部门",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -424,7 +426,7 @@
         ],
         "region": "china",
         "description": "中国科学技术部",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -439,7 +441,7 @@
         ],
         "region": "china",
         "description": "中国中央银行",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -454,7 +456,7 @@
         ],
         "region": "china",
         "description": "中国国家卫生健康委员会",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -468,7 +470,7 @@
         ],
         "region": "global",
         "description": "联合国卫生机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -482,7 +484,7 @@
         ],
         "region": "global",
         "description": "国际组织",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -496,7 +498,7 @@
         ],
         "region": "global",
         "description": "国际金融机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -511,7 +513,7 @@
         ],
         "region": "global",
         "description": "国际开发机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -525,7 +527,7 @@
         ],
         "region": "global",
         "description": "国际贸易机构",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -539,7 +541,7 @@
         ],
         "region": "global",
         "description": "经济合作与发展组织",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -553,7 +555,7 @@
         ],
         "region": "europe",
         "description": "欧元区中央银行",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -567,7 +569,7 @@
         ],
         "region": "europe",
         "description": "欧洲联盟官方网站",
-        "mean": 0.98,
+        "mean": 0.3,
         "variance": 0.3
       }
     ]
@@ -587,9 +589,8 @@
         ],
         "region": "global",
         "description": "国际知名通讯社",
-        "mean": 0.5233,
-        "variance": 0.1384,
-        "last_updated": "2025-11-10T05:46:24Z"
+        "mean": 0.25,
+        "variance": 0.3
       },
       {
         "url": "apnews.com",
@@ -602,7 +603,7 @@
         ],
         "region": "usa",
         "description": "美国通讯社",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -616,7 +617,7 @@
         ],
         "region": "europe",
         "description": "法国通讯社",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -631,9 +632,9 @@
         ],
         "region": "usa",
         "description": "美国财经通讯社",
-        "mean": 0.6725,
-        "variance": 0.1384,
-        "last_updated": "2025-11-10T05:46:24Z"
+        "mean": 0.4668,
+        "variance": 0.0473,
+        "last_updated": "2025-11-10T09:11:39Z"
       },
       {
         "url": "xinhuanet.com",
@@ -647,7 +648,7 @@
         ],
         "region": "china",
         "description": "中国国家通讯社",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -662,7 +663,7 @@
         ],
         "region": "china",
         "description": "新华社官方网站",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -677,7 +678,7 @@
         ],
         "region": "china",
         "description": "中共中央机关报",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -692,7 +693,7 @@
         ],
         "region": "china",
         "description": "中国国家英文日报",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -707,7 +708,7 @@
         ],
         "region": "china",
         "description": "中国第二大国家通讯社",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -723,7 +724,7 @@
         ],
         "region": "china",
         "description": "中央文化教育类报纸",
-        "mean": 0.95,
+        "mean": 0.25,
         "variance": 0.3
       },
       {
@@ -739,8 +740,9 @@
         ],
         "region": "china",
         "description": "中央财经类报纸",
-        "mean": 0.95,
-        "variance": 0.3
+        "mean": 0.1116,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T08:29:09Z"
       }
     ]
   },
@@ -760,7 +762,7 @@
         ],
         "region": "europe",
         "description": "英国广播公司",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -774,7 +776,7 @@
         ],
         "region": "europe",
         "description": "BBC英国站",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -788,7 +790,7 @@
         ],
         "region": "usa",
         "description": "美国有线电视新闻网",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -802,7 +804,7 @@
         ],
         "region": "usa",
         "description": "美国主流报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -817,7 +819,7 @@
         ],
         "region": "usa",
         "description": "美国主流报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -832,7 +834,7 @@
         ],
         "region": "usa",
         "description": "美国财经报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -847,7 +849,7 @@
         ],
         "region": "europe",
         "description": "英国财经报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -861,7 +863,7 @@
         ],
         "region": "europe",
         "description": "英国主流报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -877,7 +879,7 @@
         ],
         "region": "europe",
         "description": "英国财经杂志",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -891,7 +893,7 @@
         ],
         "region": "usa",
         "description": "美国新闻杂志",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -905,8 +907,9 @@
         ],
         "region": "usa",
         "description": "美国公共广播",
-        "mean": 0.85,
-        "variance": 0.3
+        "mean": 0.0893,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T09:09:38Z"
       },
       {
         "url": "pbs.org",
@@ -919,8 +922,9 @@
         ],
         "region": "usa",
         "description": "美国公共电视",
-        "mean": 0.85,
-        "variance": 0.3
+        "mean": 0.1526,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T08:05:03Z"
       },
       {
         "url": "aljazeera.com",
@@ -933,7 +937,7 @@
         ],
         "region": "middle_east",
         "description": "卡塔尔国际媒体",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -947,7 +951,7 @@
         ],
         "region": "europe",
         "description": "德国国际媒体",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -961,7 +965,7 @@
         ],
         "region": "europe",
         "description": "法国国际媒体",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -976,7 +980,7 @@
         ],
         "region": "china",
         "description": "中国中央电视台",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -991,7 +995,7 @@
         ],
         "region": "china",
         "description": "中央人民广播电台",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1006,7 +1010,7 @@
         ],
         "region": "china",
         "description": "中国国际广播电台",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1021,7 +1025,7 @@
         ],
         "region": "china",
         "description": "中国国际新闻媒体",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1035,7 +1039,7 @@
         ],
         "region": "asia",
         "description": "香港英文报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1048,7 +1052,7 @@
         ],
         "region": "asia",
         "description": "新加坡主流报纸",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1062,7 +1066,7 @@
         ],
         "region": "china",
         "description": "北京主流都市报",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1077,7 +1081,7 @@
         ],
         "region": "china",
         "description": "中国门户网站新闻",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1092,7 +1096,7 @@
         ],
         "region": "china",
         "description": "中国门户网站新闻",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1107,7 +1111,7 @@
         ],
         "region": "china",
         "description": "中国门户网站新闻",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       },
       {
@@ -1122,7 +1126,7 @@
         ],
         "region": "china",
         "description": "中国综合新闻网站",
-        "mean": 0.85,
+        "mean": 0.2,
         "variance": 0.3
       }
     ]
@@ -1144,7 +1148,7 @@
         ],
         "region": "china",
         "description": "上海市级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1159,7 +1163,7 @@
         ],
         "region": "china",
         "description": "上海市委机关报",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1174,7 +1178,7 @@
         ],
         "region": "china",
         "description": "北京市委机关报",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1189,7 +1193,7 @@
         ],
         "region": "asia",
         "description": "香港主流报纸",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1204,7 +1208,7 @@
         ],
         "region": "asia",
         "description": "香港主流报纸",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1219,7 +1223,7 @@
         ],
         "region": "china",
         "description": "广东省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1234,7 +1238,7 @@
         ],
         "region": "china",
         "description": "广东省委机关报",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1249,7 +1253,7 @@
         ],
         "region": "china",
         "description": "广州主流报纸",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1264,7 +1268,7 @@
         ],
         "region": "china",
         "description": "浙江省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1279,7 +1283,7 @@
         ],
         "region": "china",
         "description": "江苏省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1294,7 +1298,7 @@
         ],
         "region": "china",
         "description": "山东省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1309,7 +1313,7 @@
         ],
         "region": "china",
         "description": "湖北省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1324,7 +1328,7 @@
         ],
         "region": "china",
         "description": "湖南省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1339,7 +1343,7 @@
         ],
         "region": "china",
         "description": "四川省委机关报",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1354,7 +1358,7 @@
         ],
         "region": "china",
         "description": "陕西省委机关报",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1369,7 +1373,7 @@
         ],
         "region": "china",
         "description": "河南省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1384,7 +1388,7 @@
         ],
         "region": "china",
         "description": "河南省委机关报",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1399,7 +1403,7 @@
         ],
         "region": "china",
         "description": "河北省级媒体",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       },
       {
@@ -1413,7 +1417,7 @@
         ],
         "region": "china",
         "description": "中新社旗下新闻网站",
-        "mean": 0.82,
+        "mean": 0.17,
         "variance": 0.3
       }
     ]
@@ -1435,7 +1439,7 @@
         ],
         "region": "usa",
         "description": "开放获取学术期刊",
-        "mean": 0.9,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -1450,8 +1454,9 @@
         ],
         "region": "usa",
         "description": "预印本论文库",
-        "mean": 0.9,
-        "variance": 0.3
+        "mean": 0.1339,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T08:29:09Z"
       },
       {
         "url": "sciencedirect.com",
@@ -1463,7 +1468,7 @@
         ],
         "region": "global",
         "description": "Elsevier学术数据库",
-        "mean": 0.9,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -1476,7 +1481,7 @@
         ],
         "region": "global",
         "description": "施普林格出版社",
-        "mean": 0.9,
+        "mean": 0.3,
         "variance": 0.3
       },
       {
@@ -1489,7 +1494,7 @@
         ],
         "region": "global",
         "description": "威利出版社",
-        "mean": 0.9,
+        "mean": 0.3,
         "variance": 0.3
       }
     ]
@@ -1512,7 +1517,7 @@
         ],
         "region": "usa",
         "description": "科技创业媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1528,8 +1533,9 @@
         ],
         "region": "usa",
         "description": "科技文化杂志",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 4.7723,
+        "variance": 0.1384,
+        "last_updated": "2025-11-10T09:14:44Z"
       },
       {
         "url": "theverge.com",
@@ -1543,7 +1549,7 @@
         ],
         "region": "usa",
         "description": "科技新闻网站",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1558,7 +1564,7 @@
         ],
         "region": "usa",
         "description": "科技新闻网站",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1573,8 +1579,9 @@
         ],
         "region": "usa",
         "description": "财经电视媒体",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 2.0134,
+        "variance": 0.0466,
+        "last_updated": "2025-11-10T09:14:44Z"
       },
       {
         "url": "marketwatch.com",
@@ -1588,8 +1595,9 @@
         ],
         "region": "usa",
         "description": "财经新闻网站",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 0.2282,
+        "variance": 0.0931,
+        "last_updated": "2025-11-10T09:09:38Z"
       },
       {
         "url": "forbes.com",
@@ -1603,7 +1611,7 @@
         ],
         "region": "usa",
         "description": "商业杂志",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1618,8 +1626,9 @@
         ],
         "region": "usa",
         "description": "商业杂志",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 0.2899,
+        "variance": 0.0483,
+        "last_updated": "2025-11-10T09:11:39Z"
       },
       {
         "url": "caixin.com",
@@ -1633,8 +1642,9 @@
         ],
         "region": "china",
         "description": "中国权威财经媒体",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 0.5565,
+        "variance": 0.0931,
+        "last_updated": "2025-11-10T09:11:39Z"
       },
       {
         "url": "caijing.com.cn",
@@ -1648,7 +1658,7 @@
         ],
         "region": "china",
         "description": "中国财经媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1662,7 +1672,7 @@
         ],
         "region": "china",
         "description": "中国综合新闻媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1677,8 +1687,9 @@
         ],
         "region": "china",
         "description": "中国财经媒体",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 0.3525,
+        "variance": 0.0523,
+        "last_updated": "2025-11-10T09:07:13Z"
       },
       {
         "url": "jiemian.com",
@@ -1692,8 +1703,9 @@
         ],
         "region": "china",
         "description": "中国商业新闻媒体",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 0.2952,
+        "variance": 0.073,
+        "last_updated": "2025-11-10T09:09:38Z"
       },
       {
         "url": "36kr.com",
@@ -1708,7 +1720,7 @@
         ],
         "region": "china",
         "description": "中国科技创投媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1723,7 +1735,7 @@
         ],
         "region": "china",
         "description": "中国财经媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1738,8 +1750,9 @@
         ],
         "region": "china",
         "description": "中国财经新闻平台",
-        "mean": 0.75,
-        "variance": 0.3
+        "mean": 0.4089,
+        "variance": 0.0473,
+        "last_updated": "2025-11-10T09:11:39Z"
       },
       {
         "url": "21jingji.com",
@@ -1753,7 +1766,7 @@
         ],
         "region": "china",
         "description": "中国财经报纸",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1768,7 +1781,7 @@
         ],
         "region": "china",
         "description": "中国财经媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1783,7 +1796,7 @@
         ],
         "region": "china",
         "description": "中国证券市场官方报纸",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1798,7 +1811,7 @@
         ],
         "region": "china",
         "description": "中国证券报官网",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1813,7 +1826,7 @@
         ],
         "region": "china",
         "description": "中国证券市场权威报纸",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1828,7 +1841,7 @@
         ],
         "region": "china",
         "description": "中国证券市场主流报纸",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1843,7 +1856,7 @@
         ],
         "region": "china",
         "description": "中国科技媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1858,7 +1871,7 @@
         ],
         "region": "china",
         "description": "中国AI科技媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1873,7 +1886,7 @@
         ],
         "region": "china",
         "description": "中国科技创新媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1888,7 +1901,7 @@
         ],
         "region": "china",
         "description": "中国TMT科技媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1903,7 +1916,7 @@
         ],
         "region": "china",
         "description": "中国科技商业媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1918,7 +1931,7 @@
         ],
         "region": "china",
         "description": "中国科技媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1933,7 +1946,7 @@
         ],
         "region": "china",
         "description": "中国科技消费媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       },
       {
@@ -1948,26 +1961,10 @@
         ],
         "region": "china",
         "description": "中国互联网媒体",
-        "mean": 0.75,
+        "mean": 0.15,
         "variance": 0.3
       }
     ]
   },
-  "reputation_scores": {
-    "www.bloomberg.com": {
-      "mean": 0.4905,
-      "variance": 0.0782,
-      "last_updated": "2025-11-10T05:23:01Z"
-    },
-    "links.message.bloomberg.com": {
-      "mean": 0.4403,
-      "variance": 0.1678,
-      "last_updated": "2025-11-10T04:29:05Z"
-    },
-    "www.reuters.com": {
-      "mean": 0.2325,
-      "variance": 0.0782,
-      "last_updated": "2025-11-10T05:23:01Z"
-    }
-  }
+  "reputation_scores": {}
 }

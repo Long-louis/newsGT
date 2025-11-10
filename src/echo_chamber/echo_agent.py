@@ -19,6 +19,8 @@ from html import unescape as html_unescape
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from langchain_openai import AzureChatOpenAI
+from loguru import logger
+from pathlib import Path  # <-- 添加
 
 from src.tools.exa_search import ExaSearchTool
 from src.tools.web_fetch import WebFetchTool
@@ -28,7 +30,10 @@ from src.echo_chamber.llm_grouper import llm_group_sources  # retained for expli
 from src.echo_chamber.narrative_extractor import extract_narrative
 from src.echo_chamber.diff_analyzer import analyze_divergence
 from src.echo_chamber.models import SourceItem, NarrativeSummary, EchoChamberResult
-from src.echo_chamber.prompts import MULTILINGUAL_QUERY_PROMPT
+from src.echo_chamber.prompts import (
+    MULTILINGUAL_QUERY_PROMPT,
+    SOURCE_SCORING_PROMPT  # <-- 在这里添加新的 prompt
+)
 
 
 class EchoChamberAgent:
@@ -36,6 +41,31 @@ class EchoChamberAgent:
         self.llm = llm
         self.search_tool = ExaSearchTool()
         self.fetch_tool = WebFetchTool()
+        self.sources_config_path = Path(__file__).parent.parent / "config" / "sources.json"
+        self._load_sources_config()
+
+    def _load_sources_config(self):
+        """加载源配置文件"""
+        try:
+            if self.sources_config_path.exists():
+                with open(self.sources_config_path, 'r', encoding='utf-8') as f:
+                    self.sources_config = json.load(f)
+                print(f"Loaded sources config from {self.sources_config_path}")
+            else:
+                print(f"[Warning] Sources config file not found at: {self.sources_config_path}")
+        except Exception as e:
+            print(f"[Error] Could not load sources config: {e}")
+            self.sources_config = {}
+
+    def _save_sources_config(self):
+        """将更新后的源配置保存回文件"""
+        try:
+            with open(self.sources_config_path, 'w', encoding='utf-8') as f:
+                # 使用 ensure_ascii=False 确保中文正确写入
+                json.dump(self.sources_config, f, indent=2, ensure_ascii=False)
+            print(f"Updated sources config saved to {self.sources_config_path}")
+        except Exception as e:
+            print(f"[Error] Could not save updated sources config: {e}")
 
     def _expand_queries(self, topic: str, query: str, max_variants: int = 4) -> List[str]:
         """Use LLM to produce bilingual query variants; fallback to simple heuristics.
@@ -236,6 +266,161 @@ class EchoChamberAgent:
                 s["text"] = text
             time.sleep(0.2)
 
+
+    def _score_source(self, topic: str, source: Dict[str, Any]) -> Tuple[float, str]:
+        """(辅助方法) 使用 LLM 对单个来源进行评分。"""
+        domain = source.get("domain", "")
+        title = source.get("title", "No title")
+        snippet = source.get("snippet", "")
+        
+        # 使用抓取到的正文（如果有），并截断以避免 prompt 过长
+        text = (source.get("text") or "")[:1500] 
+        if not text and snippet:
+             text = snippet[:1500] # 如果正文为空，回退到使用 snippet
+        elif not text and not snippet:
+            text = "No content available."
+
+        # 格式化提示词
+        prompt = SOURCE_SCORING_PROMPT.format(
+            topic=topic,
+            domain=domain,
+            title=title,
+            snippet=snippet,
+            text=text
+        )
+        try:
+            resp = self.llm.invoke(prompt)
+            content = resp.content.strip()
+            
+            # 处理 LLM 可能返回的 markdown 代码块
+            if content.startswith("```"):
+                lines = content.split("\n")
+                content = "\n".join(lines[1:-1])
+            
+            data = json.loads(content)
+            score = float(data.get("score", 0.0))
+            reason = str(data.get("reason", "Failed to parse reason"))
+            return score, reason
+        except Exception as e:
+            # 在实际应用中，这里最好使用日志
+            print(f"[Scoring Error] Failed to score source {domain}: {e}")
+            return 0.0, "LLM scoring failed"
+
+    """
+
+    def _update_source_scores(self, topic: str, sources: List[Dict[str, Any]]) -> None:
+        print(f"Starting LLM scoring for {len(sources)} sources...")
+
+        domain_updates: Dict[str, List[float]] = {}
+
+        for _, s in enumerate(sources[:5]):
+            score, reason = self._score_source(topic, s)
+            domain = s.get("domain", "")
+            if domain != None:
+                domain_updates[domain] = score
+
+        print("LLM scoring complete.")
+    """
+
+    def _update_source_scores(self, topic: str, sources: List[Dict[str, Any]]) -> None:
+        """
+        [新功能] 遍历所有来源，使用 LLM 评分更新它们，并应用卡尔曼滤波更新 self.sources_config。
+        该方法会直接修改 'sources' 列表中的字典，并更新内存中的 'self.sources_config'。
+        """
+        print(f"Starting LLM scoring for {len(sources)} sources...")
+
+        # --- 1. 评分并收集测量值 ---
+        domain_updates: Dict[str, List[float]] = {}
+
+        # 注意：这里处理所有来源 (而不是 [:5]) 以获得更稳健的测量
+        for i, s in enumerate(sources[:5]):
+            print(s)
+            score, reason = self._score_source(topic, s)
+
+            domain = s.get("url", "")
+            if domain:
+                # [重要修正] 收集所有评分以便取平均值
+                domain_updates.setdefault(domain, []).append(score)
+
+        print(f"LLM scoring complete. {len(domain_updates)} domains scored.")
+
+        if not domain_updates:
+            print("No domain scores to update.")
+            return
+        print("="*40)
+        print(domain_updates)
+        # --- 2. (卡尔曼滤波步骤) ---
+        # 遍历 self.sources_config (内存), 找到并更新匹配的域名对象
+
+        # --- 超参数 ---
+        MEASUREMENT_VARIANCE_R = 0.25  # 测量方差 (R) - LLM 评分的不确定性 (可调)
+        PROCESS_NOISE_Q = 0.01         # 过程噪声 (Q) - 域名真实质量随时间的变化 (可调)
+        DEFAULT_MEAN = 0.4             # 新域名或无记录域名的默认均值
+        DEFAULT_VARIANCE = 0.5         # 新域名或无记录域名的默认方差
+
+        updated_count = 0
+
+        # print(domain_updates.items()) # 用于调试
+
+        # 2a. 遍历所有需要更新的域名 (来自 domain_updates)
+        for domain, measurements in domain_updates.items():
+            if not measurements:
+                continue
+
+            domain_found_and_updated = False
+
+            # 2b. 遍历 sources_config (例如 'official', 'news_wire'...)
+            for category_key, category_data in self.sources_config.items():
+                if not isinstance(category_data, dict) or "domains" not in category_data:
+                    continue
+
+                # 2c. 遍历该类别下的 'domains' 列表
+                for domain_obj in category_data.get("domains", []):
+                    if not isinstance(domain_obj, dict):
+                        continue
+
+                    source_url_from_json = domain_obj.get("url")
+
+                    # 检查 'reuters.com' (json) 是否在 'www.reuters.com' (domain) 中
+                    if source_url_from_json and (source_url_from_json in domain):
+
+                        # 2d. 找到了！执行卡尔曼滤波
+                        x_k_minus_1 = domain_obj.get("mean", DEFAULT_MEAN)     # 旧均值 (先验)
+                        P_k_minus_1 = domain_obj.get("variance", DEFAULT_VARIANCE) # 旧方差 (先验)
+
+                        # 使用本次批次中所有测量值的平均值作为 z_k
+                        z_k = sum(measurements) / len(measurements) # 测量值
+
+                        # 预测步骤
+                        P_k_predicted = P_k_minus_1 + PROCESS_NOISE_Q
+
+                        # 更新步骤
+                        K = P_k_predicted / (P_k_predicted + MEASUREMENT_VARIANCE_R) # 卡尔曼增益
+                        x_k = x_k_minus_1 + K * (z_k - x_k_minus_1) # 新均值 (后验)
+                        P_k = (1 - K) * P_k_predicted               # 新方差 (后验)
+
+                        # 2e. 直接在内存中修改 self.sources_config 的嵌套对象
+                        domain_obj["mean"] = round(x_k, 4)
+                        domain_obj["variance"] = round(P_k, 4)
+                        domain_obj["last_updated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+                        updated_count += 1
+                        domain_found_and_updated = True
+                        # print(f"Updated {source_url_from_json}: mean {x_k_minus_1:.2f}->{x_k:.2f}, var {P_k_minus_1:.2f}->{P_k:.2f}") # 调试
+                        break # 找到了，跳出内层循环
+
+                if domain_found_and_updated:
+                    break # 跳出外层循环 (类别循环)
+
+        print(f"Kalman filter update complete. {updated_count} domain(s) updated in config.")
+
+        # --- 3. 保存更新回 .json 文件 ---
+        if updated_count > 0:
+            print("saveeeeeeee")
+            self._save_sources_config()
+        else:
+            print("No matching domains found in config, skipping save.")
+
     def map_echo_chambers(
         self,
         topic: str,
@@ -291,6 +476,7 @@ class EchoChamberAgent:
 
         raw_sources = list(aggregated.values())
         self._enrich_with_fetch(raw_sources, max_fetch=max_fetch)
+        self._update_source_scores(topic, raw_sources)
         if classification_mode == "llm":
             groups, reason_map, basis_meta = llm_group_sources(self.llm, topic=topic, sources=raw_sources)
             canonical_to_items: Dict[str, List[Dict[str, Any]]] = dict(groups)
@@ -391,3 +577,30 @@ class EchoChamberAgent:
             seed_summary=summary_hint_short or None,
         )
         return result
+    
+    def save_source_scores(self) -> bool:
+        """
+        [已修正] 将内存中【整个】被修改的 sources_config 持久化保存回 sources.json 文件。
+        (此版本假定 self.sources_config 已在节点中被原地修改)
+        """
+        if not hasattr(self, "sources_config"):
+            logger.error("Cannot save scores: sources_config is not initialized.")
+            return False
+            
+        try:
+            config_path = self.settings.sources_config_path
+            
+            # 以 "w" 模式 (写入/覆盖) 打开文件
+            # 注意：这依赖于 main.py 中的 Lock 来防止并发写入
+            with open(config_path, "w", encoding="utf-8") as f:
+                
+                # 直接将内存中的整个 config 写回文件
+                json.dump(self.sources_config, f, indent=2, ensure_ascii=False)
+                
+            # 修复了日志格式错误 ( %s -> {} )
+            logger.info("Successfully saved updated reputation scores to {}", config_path)
+            return True
+            
+        except Exception as e:
+            logger.error("Failed to save reputation scores to {}: {}", config_path, e)
+            return False

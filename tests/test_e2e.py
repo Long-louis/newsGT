@@ -16,6 +16,8 @@ def test_agent_initialization(agent):
     assert agent is not None
     assert hasattr(agent, 'verify')
     assert hasattr(agent, 'search_planner')
+    assert hasattr(agent, '_source_repository')
+    assert str(agent._source_repository.path) == agent.sources_config_path
 
 
 def test_agent_verify_basic(agent):

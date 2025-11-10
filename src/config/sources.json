@@ -1128,6 +1128,114 @@
         "description": "中国综合新闻网站",
         "mean": 0.2,
         "variance": 0.3
+      },
+      {
+        "url": "nbcnews.com",
+        "name": "NBC News",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "usa",
+        "description": "NBC新闻是美国主要新闻机构之一，报道可信"
+      },
+      {
+        "url": "cnbc.com",
+        "name": "CNBC",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "usa",
+        "description": "CNBC是美国主要财经新闻媒体，报道准确，可信度高"
+      },
+      {
+        "url": "rferl.org",
+        "name": "RFE/RL",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "global",
+        "description": "自由欧洲电台提供独立新闻，可信度中等"
+      },
+      {
+        "url": "euronews.com",
+        "name": "Euronews",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "europe",
+        "description": "Euronews是欧洲的多语言新闻频道，报道可信度中等"
+      },
+      {
+        "url": "rte.ie",
+        "name": "RTÉ",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "ireland",
+        "description": "爱尔兰国家广播电台，提供可靠的新闻报道"
+      },
+      {
+        "url": "ca.news.yahoo.com",
+        "name": "Yahoo News",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "global",
+        "description": "Yahoo新闻提供多元化报道，可信度中等"
+      },
+      {
+        "url": "timesofindia.indiatimes.com",
+        "name": "Times of India",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "india",
+        "description": "印度主流媒体，报道广泛，可信度中等"
+      },
+      {
+        "url": "techcrunch.com",
+        "name": "TechCrunch",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "global",
+        "description": "知名科技新闻网站，报道内容通常经过验证"
+      },
+      {
+        "url": "investopedia.com",
+        "name": "Investopedia",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "global",
+        "description": "知名财经教育网站，提供可靠的财经信息"
+      },
+      {
+        "url": "qq.com",
+        "name": "腾讯新闻",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "china",
+        "description": "腾讯新闻是中国主要的新闻媒体之一，报道内容可信度高"
+      },
+      {
+        "url": "jiemian.com",
+        "name": "界面新闻",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "china",
+        "description": "界面新闻是中国知名的主流媒体，报道内容可信度高。"
+      },
+      {
+        "url": "cls.cn",
+        "name": "财联社",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "china",
+        "description": "财联社是中国知名的财经新闻媒体，报道内容可信度高。"
       }
     ]
   },
@@ -1963,6 +2071,33 @@
         "description": "中国互联网媒体",
         "mean": 0.15,
         "variance": 0.3
+      },
+      {
+        "url": "tomshardware.com",
+        "name": "Tom's Hardware",
+        "categories": [
+          "specialized"
+        ],
+        "region": "global",
+        "description": "专业的硬件评测网站，通常提供准确的技术信息"
+      },
+      {
+        "url": "computing.co.uk",
+        "name": "Computing",
+        "categories": [
+          "specialized"
+        ],
+        "region": "uk",
+        "description": "专注于IT和计算机行业的新闻网站，信息较为可靠"
+      },
+      {
+        "url": "stockstar.com",
+        "name": "证券之星",
+        "categories": [
+          "specialized"
+        ],
+        "region": "china",
+        "description": "证券之星是专注于股票和金融领域的专业媒体，提供相关信息的可信度较高"
       }
     ]
   },

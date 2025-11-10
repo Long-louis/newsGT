@@ -44,7 +44,7 @@ class ClaimInitializer:
                 )
                 decision_events.append("init:enriched")
                 logger.bind(component="claim_initializer", thread_id=thread_id or "na").info(
-                    "关键要素补齐: subject=%s, event_time=%s",
+                    "关键要素补齐: subject={}, event_time={}",
                     key_elements.get("subject") or "未知",
                     key_elements.get("event_time") or key_elements.get("claim_time") or "未知",
                 )
@@ -68,12 +68,12 @@ class ClaimInitializer:
             needs_human_review = False
             decision_events.append("init:auto_continue")
             logger.bind(component="claim_initializer", thread_id=thread_id or "na").warning(
-                "缺少关键要素但允许继续执行 (issues=%s)",
+                "缺少关键要素但允许继续执行 (issues={})",
                 fingerprint.issues,
             )
 
         logger.bind(component="claim_initializer", thread_id=thread_id or "na").debug(
-            "Fingerprint derived (verifiable=%s, issues=%s)",
+            "Fingerprint derived (verifiable={}, issues={})",
             fingerprint.is_verifiable,
             fingerprint.issues,
         )

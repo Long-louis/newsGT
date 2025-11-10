@@ -96,6 +96,9 @@ RESULT_QUALITY_EVALUATION_PROMPT = """你是事实核查结果评估专家。评
 【搜索结果摘要】
 {evidence_summary}
 
+【证据详情】
+{detailed_evidence}
+
 【证据统计】
 {metric_lines}
 
@@ -104,11 +107,15 @@ RESULT_QUALITY_EVALUATION_PROMPT = """你是事实核查结果评估专家。评
 
 评估维度：
 1. **相关性**：搜索结果是否与主张直接相关
-2. **权威性**：来源是否可信（官方、新闻通讯社优先）
+2. **权威性**：来源是否可信（官方、新闻通讯社、主流国际媒体优先）
 3. **充分性**：证据数量是否足够验证主张
-4. **独立性**：是否满足双证据规则（至少两家独立来源或一份官方原件）
+4. **独立性**：是否满足双证据规则（至少两家互不隶属的高可信来源或一份官方原件）
 5. **时效性**：证据发布时间是否与事件时间匹配
 6. **官方性**：是否已经找到官方出处；若缺失，提出补救策略
+
+附加判定原则：
+- 缺少官方来源并非必然劣势，除非主张本质上需要官方确认（如政策发布、政府声明）。
+- 当存在多个独立的主流媒体报道时，不要仅因缺少官方来源而给出“不可用”或“继续搜索”的结论，应结合证据覆盖度和一致性综合判断。
 
 输出合法 JSON：
 {{
@@ -428,6 +435,7 @@ def get_search_plan_prompt(
 def get_result_quality_evaluation_prompt(
     claim_summary: str,
     evidence_summary: str,
+    detailed_evidence: str,
     metric_lines: str,
     new_evidence_samples: str,
 ) -> str:
@@ -435,6 +443,7 @@ def get_result_quality_evaluation_prompt(
     return RESULT_QUALITY_EVALUATION_PROMPT.format(
         claim_summary=claim_summary,
         evidence_summary=evidence_summary or "暂无搜索结果",
+        detailed_evidence=detailed_evidence or "- 暂无详细证据",
         metric_lines=metric_lines or "- 暂无指标",
         new_evidence_samples=new_evidence_samples or "- 无新增证据",
     )

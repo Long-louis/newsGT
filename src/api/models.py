@@ -45,6 +45,10 @@ class ClaimResult(BaseModel):
     reasoning: str
     caveats: List[str] = Field(default_factory=list)
     search_trace: Optional[Dict[str, Any]] = None
+    echo_chamber: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Echo chamber analysis output for this claim"
+    )
 
 
 class VerifyResponse(BaseModel):

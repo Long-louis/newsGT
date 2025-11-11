@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import json
 import re
-from typing import Dict, List, Optional, Any
+import time
+from typing import Any, Dict, List
 
 from loguru import logger
 
@@ -15,37 +14,90 @@ from src.core.state import ClaimVerificationState
 
 
 class SearchNodesMixin:
-    """Implements search planning and execution nodes."""
+    """Implements the simplified single-round search workflow."""
 
-    def _plan_search_node(
-        self, state: ClaimVerificationState
-    ) -> Dict[str, Any]:
-        """Let the LLM propose a constrained search plan."""
+    _DEFAULT_MAX_STEPS = 4
+    _QUICK_MAX_STEPS = 3
+    _DEEP_MAX_STEPS = 5
+
+    def _max_steps_for_depth(self, depth: str) -> int:
+        normalized = (depth or "standard").lower()
+        if normalized == "quick":
+            return self._QUICK_MAX_STEPS
+        if normalized == "deep":
+            return self._DEEP_MAX_STEPS
+        return self._DEFAULT_MAX_STEPS
+
+    def _execute_search_node(self, state: ClaimVerificationState) -> Dict[str, Any]:
+        """Run a single, fixed search pass and record detailed telemetry."""
+
+        thread_id = state["thread_id"]
+        depth = state.get("depth", "standard")
+        claim_info = state["claim"]
         fingerprint = state.get("fingerprint")
         if fingerprint is None:
-            claim_text = state["claim"].get("claim", "")
-            fingerprint = ClaimFingerprint(text=claim_text)
-        depth = state["depth"]
-        thread_id = state["thread_id"]
+            fingerprint = ClaimFingerprint(text=claim_info.get("claim", ""))
 
-        decision_history = state.get("decision_history", [])
-        plan_steps = self.search_planner.build_plan(
+        start_time = time.perf_counter()
+
+        planned_steps: List[SearchPlanStep] = self.search_planner.build_plan(
             fingerprint=fingerprint,
             depth=depth,
-            search_round=state.get("search_round", 0),
-            decision_history=decision_history,
+            search_round=0,
+            decision_history=[],
             thread_id=thread_id,
         )
+        max_steps = self._max_steps_for_depth(depth)
+        plan_steps = planned_steps[:max_steps]
 
-        trace = state.get("search_trace") or self._search_trace_cls()
-        trace_payload = state.get("trace_payload")
-        if state.get("return_trace"):
-            if trace_payload is None:
-                trace_payload = {"steps": []}
-            else:
-                trace_payload.setdefault("steps", [])
-        else:
-            trace_payload = None
+        trace = self._search_trace_cls()
+        trace_payload = {"steps": []} if state.get("return_trace") else None
+
+        aggregated_evidence: List[Dict[str, Any]] = []
+        evidence_cards: List[EvidenceCard] = []
+        search_errors: List[str] = []
+        source_assessment_notes = []
+        dynamic_trusted = list(state.get("dynamic_trusted_domains", []))
+
+        logger.bind(component="agent", thread_id=thread_id).info(
+            "🧠 Planned single-round search (depth={}, planned_steps={}, max_steps={})",
+            depth,
+            len(planned_steps),
+            max_steps,
+        )
+
+        if not plan_steps:
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "No search steps produced by planner; continuing with empty evidence"
+            )
+            duration = round(time.perf_counter() - start_time, 2)
+            metadata = {
+                "steps_planned": 0,
+                "steps_executed": 0,
+                "duration_seconds": duration,
+                "evidence_total": 0,
+                "official_sources": 0,
+                "high_tier_sources": 0,
+                "errors": [],
+            }
+            if trace_payload is not None:
+                trace_payload["plan"] = []
+                trace_payload["search_metrics"] = metadata
+            return {
+                "aggregated_evidence": aggregated_evidence,
+                "evidence_cards": evidence_cards,
+                "evidence_list": aggregated_evidence,
+                "dynamic_trusted_domains": dynamic_trusted,
+                "source_assessment_notes": source_assessment_notes,
+                "search_errors": search_errors,
+                "trace_payload": trace_payload,
+                "search_trace": trace,
+                "search_metadata": metadata,
+            }
+
+        key_elements = claim_info.get("key_elements", {})
+        executed_steps = 0
+        dynamic_trusted_set = set(dynamic_trusted)
 
         if trace_payload is not None:
             trace_payload["plan"] = [
@@ -57,156 +109,29 @@ class SearchNodesMixin:
                 for step in plan_steps
             ]
 
-        logger.bind(component="agent", thread_id=thread_id).info(
-            "🧠 Planned {} search steps", len(plan_steps)
-        )
-
-        updated_history = list(decision_history)
-        summary = "plan:" + "|".join(step.tool for step in plan_steps) if plan_steps else "plan:none"
-        updated_history.append(summary)
-
-        return {
-            "search_plan_steps": plan_steps,
-            "search_plan": [step.tool for step in plan_steps],
-            "search_step_index": 0,
-            "search_trace": trace,
-            "trace_payload": trace_payload,
-            "decision_history": updated_history,
-        }
-
-    def _execute_search_node(
-        self, state: ClaimVerificationState
-    ) -> Dict[str, Any]:
-        """Execute planned search steps with dynamic source assessment."""
-        plan_steps = state.get("search_plan_steps", [])
-        step_index = state.get("search_step_index", 0)
-        thread_id = state["thread_id"]
-
-        if not plan_steps:
-            logger.bind(component="agent", thread_id=thread_id).info(
-                "No planned search steps available; skipping execution"
-            )
-            return {
-                "new_evidence_cards": [],
-                "search_errors": [],
-                "last_step_evidence": [],
-            }
-
-        if step_index >= len(plan_steps):
-            return {
-                "new_evidence_cards": [],
-                "search_errors": [],
-                "last_step_evidence": [],
-            }
-
-        batch_steps = plan_steps[step_index : step_index + 3]
-        logger.bind(component="agent", thread_id=thread_id).info(
-            "🚀 Executing search batch ({} total remaining, running {} steps)",
-            len(plan_steps) - step_index,
-            len(batch_steps),
-        )
-
-        aggregated_evidence = state.get("aggregated_evidence", [])
-        new_evidence: List[Dict[str, Any]] = []
-        new_cards: List[EvidenceCard] = []
-        search_errors: List[str] = list(state.get("search_errors", []))
-        trace = state.get("search_trace") or self._search_trace_cls()
-        trace_payload = state.get("trace_payload")
-        claim_info = state["claim"]
-        key_elements = claim_info.get("key_elements", {})
-        fingerprint = state.get("fingerprint")
-        depth = state["depth"]
-
-        dynamic_trusted = self._merge_dynamic_domains(
-            state.get("dynamic_trusted_domains", []),
-            [],
-        )
-        dynamic_trusted_set = set(dynamic_trusted)
-        source_assessment_notes = list(state.get("source_assessment_notes", []))
-
-        def apply_step_result(
-            plan_step: SearchPlanStep,
-            evidence: List[Dict[str, Any]],
-            trace_info: Dict[str, Any],
-        ) -> None:
-            new_evidence.extend(evidence)
-            step_cards = self._to_evidence_cards(
-                evidence,
-                plan_step.tool,
-                dynamic_trusted_set,
-            )
-            if trace_info.get("assessment"):
-                for card in step_cards:
-                    card.metadata.setdefault("source_assessment", trace_info["assessment"])
-            new_cards.extend(step_cards)
-
-            if trace_payload is not None:
-                steps = trace_payload.setdefault("steps", [])
-                step_entry = {
-                    "step": trace_info.get(
-                        "step_label", self._step_label(plan_step.tool)
-                    ),
-                    "query": trace_info.get("query", plan_step.query),
-                    "results_count": trace_info.get("results_count", 0),
-                    "error": trace_info.get("error"),
-                }
-                if trace_info.get("assessment"):
-                    step_entry["source_assessment"] = trace_info["assessment"]
-                if trace_info.get("filter_mode"):
-                    step_entry["filter_mode"] = trace_info["filter_mode"]
-                if trace_info.get("dynamic_domains"):
-                    step_entry["dynamic_domains"] = trace_info["dynamic_domains"]
-                steps.append(step_entry)
-
-            metadata = {"rationale": plan_step.rationale}
-            if trace_info.get("assessment"):
-                metadata["source_assessment"] = trace_info["assessment"]
-            if trace_info.get("filter_mode"):
-                metadata["filter_mode"] = trace_info["filter_mode"]
-            if trace_info.get("error"):
-                error_message = f"{plan_step.tool}:{trace_info['error']}"
-                search_errors.append(error_message)
-                metadata["error"] = trace_info["error"]
-            if trace_info.get("duration") is not None:
-                metadata["duration"] = trace_info["duration"]
-
-            trace.add_step(
-                trace_info.get("step_label", self._step_label(plan_step.tool)),
-                trace_info.get("query", plan_step.query),
-                evidence,
-                metadata,
-            )
-
-        remaining_steps = batch_steps
-
-        if (
-            batch_steps
-            and step_index == 0
-            and state.get("search_round", 0) == 0
-            and batch_steps[0].tool == "exa_search"
-        ):
-            first_step = batch_steps[0]
+        for index, plan_step in enumerate(plan_steps):
+            is_open_search = index == 0 and plan_step.tool == "exa_search"
             try:
                 evidence, trace_info = self._run_planned_step(
-                    first_step,
+                    plan_step,
                     claim_info,
                     key_elements,
                     fingerprint,
                     depth,
                     thread_id,
                     dynamic_trusted,
-                    True,
+                    is_open_search,
                 )
-            except Exception as error:  # pragma: no cover - unexpected runtime failure
+            except Exception as error:  # pragma: no cover - network/runtime failure
                 trace_info = {
-                    "step_label": self._step_label(first_step.tool),
-                    "query": first_step.query,
+                    "step_label": self._step_label(plan_step.tool),
+                    "query": plan_step.query,
                     "results_count": 0,
                     "error": str(error),
                 }
                 evidence = []
 
-            if evidence:
+            if is_open_search and evidence:
                 assessment = self._assess_open_search_results(
                     claim_info=claim_info,
                     evidence=evidence,
@@ -235,139 +160,119 @@ class SearchNodesMixin:
                     trace_info["assessment"] = summary_assessment
                     source_assessment_notes.append(
                         {
-                            "round": state.get("search_round", 0) + 1,
-                            "step": self._step_label(first_step.tool),
+                            "step": self._step_label(plan_step.tool),
                             "assessment": summary_assessment,
                         }
                     )
 
-            apply_step_result(first_step, evidence, trace_info)
-            remaining_steps = batch_steps[1:]
-
-        if not remaining_steps:
-            merged_evidence = self.searcher._merge_evidence_lists(
-                aggregated_evidence, new_evidence
-            )
-            updated_cards = self._merge_evidence_cards(
-                state.get("evidence_cards", []), new_cards
-            )
-            evidence_stats = self._calculate_evidence_stats(
-                merged_evidence, dynamic_trusted
-            )
-            search_round = state.get("search_round", 0) + 1
-
-            updated_history = list(state.get("decision_history", []))
-            updated_history.append(f"execute:r{search_round}:new{len(new_cards)}")
-
-            logger.bind(component="agent", thread_id=thread_id).info(
-                "✓ Search batch completed (new={}, total={}, high-tier={})",
-                len(new_cards),
-                evidence_stats["total"],
-                evidence_stats["high_tier"],
+            step_cards = self._to_evidence_cards(
+                evidence,
+                plan_step.tool,
+                dynamic_trusted_set,
             )
 
-            return {
-                "aggregated_evidence": merged_evidence,
-                "evidence_cards": updated_cards,
-                "new_evidence_cards": new_cards,
-                "last_step_evidence": new_evidence,
-                "search_step_index": step_index + len(batch_steps),
-                "search_round": search_round,
-                "last_search_timestamp": time.time(),
-                "search_errors": search_errors,
-                "trace_payload": trace_payload,
-                "search_trace": trace,
-                "evidence_stats": evidence_stats,
-                "decision_history": updated_history,
-                "last_new_evidence_count": len(new_cards),
-                "dynamic_trusted_domains": dynamic_trusted,
-                "source_assessment_notes": source_assessment_notes,
-            }
+            aggregated_evidence = self.searcher._merge_evidence_lists(
+                aggregated_evidence,
+                evidence,
+            )
+            evidence_cards = self._merge_evidence_cards(evidence_cards, step_cards)
 
-        with ThreadPoolExecutor(max_workers=len(remaining_steps)) as executor:
-            futures = [
-                (
-                    plan_step,
-                    executor.submit(
-                        self._run_planned_step,
-                        plan_step,
-                        claim_info,
-                        key_elements,
-                        fingerprint,
-                        depth,
-                        thread_id,
-                        dynamic_trusted,
-                        False,
+            if trace_payload is not None:
+                step_entry = {
+                    "step": trace_info.get(
+                        "step_label", self._step_label(plan_step.tool)
                     ),
-                )
-                for plan_step in remaining_steps
-            ]
+                    "query": trace_info.get("query", plan_step.query),
+                    "results_count": trace_info.get("results_count", 0),
+                    "error": trace_info.get("error"),
+                }
+                if trace_info.get("assessment"):
+                    step_entry["source_assessment"] = trace_info["assessment"]
+                if trace_info.get("filter_mode"):
+                    step_entry["filter_mode"] = trace_info["filter_mode"]
+                if trace_info.get("dynamic_domains"):
+                    step_entry["dynamic_domains"] = trace_info["dynamic_domains"]
+                trace_payload.setdefault("steps", []).append(step_entry)
 
-            for plan_step, future in futures:
-                try:
-                    evidence, trace_info = future.result(timeout=5.0)
-                except FuturesTimeoutError:
-                    trace_info = {
-                        "step_label": self._step_label(plan_step.tool),
-                        "query": plan_step.query,
-                        "results_count": 0,
-                        "error": "timeout",
-                        "duration": 5.0,
-                    }
-                    evidence = []
-                except Exception as error:  # pragma: no cover - unexpected thread failure
-                    trace_info = {
-                        "step_label": self._step_label(plan_step.tool),
-                        "query": plan_step.query,
-                        "results_count": 0,
-                        "error": str(error),
-                    }
-                    evidence = []
+            metadata = {"rationale": plan_step.rationale}
+            if trace_info.get("assessment"):
+                metadata["source_assessment"] = trace_info["assessment"]
+            if trace_info.get("filter_mode"):
+                metadata["filter_mode"] = trace_info["filter_mode"]
+            if trace_info.get("error"):
+                error_message = f"{plan_step.tool}:{trace_info['error']}"
+                search_errors.append(error_message)
+                metadata["error"] = trace_info["error"]
+            if trace_info.get("duration") is not None:
+                metadata["duration"] = trace_info["duration"]
 
-                apply_step_result(plan_step, evidence, trace_info)
+            trace.add_step(
+                trace_info.get("step_label", self._step_label(plan_step.tool)),
+                trace_info.get("query", plan_step.query),
+                evidence,
+                metadata,
+            )
 
-        merged_evidence = self.searcher._merge_evidence_lists(
-            aggregated_evidence, new_evidence
-        )
-        updated_cards = self._merge_evidence_cards(
-            state.get("evidence_cards", []), new_cards
-        )
-        evidence_stats = self._calculate_evidence_stats(
-            merged_evidence, dynamic_trusted
-        )
-        search_round = state.get("search_round", 0) + 1
+            executed_steps += 1
 
-        updated_history = list(state.get("decision_history", []))
-        updated_history.append(f"execute:r{search_round}:new{len(new_cards)}")
+        metrics = self._compute_evidence_metrics(evidence_cards)
+        duration = round(time.perf_counter() - start_time, 2)
+        metadata = {
+            "steps_planned": len(planned_steps),
+            "steps_executed": executed_steps,
+            "duration_seconds": duration,
+            "evidence_total": metrics.get("total", 0),
+            "official_sources": metrics.get("official_count", 0),
+            "high_tier_sources": metrics.get("high_tier_count", 0),
+            "errors": search_errors,
+        }
 
         logger.bind(component="agent", thread_id=thread_id).info(
-            "✓ Search batch completed (new={}, total={}, high-tier={})",
-            len(new_cards),
-            evidence_stats["total"],
-            evidence_stats["high_tier"],
+            "🔎 Single-round search finished (executed_steps={} evidence={} official={} duration={}s)",
+            executed_steps,
+            metrics.get("total", 0),
+            metrics.get("official_count", 0),
+            duration,
         )
 
+        if search_errors:
+            logger.bind(component="agent", thread_id=thread_id).warning(
+                "Search encountered {} issues: {}",
+                len(search_errors),
+                "; ".join(search_errors[:3]),
+            )
+
+        if trace_payload is not None:
+            trace_payload["search_metrics"] = metadata
+
         return {
-            "aggregated_evidence": merged_evidence,
-            "evidence_cards": updated_cards,
-            "new_evidence_cards": new_cards,
-            "last_step_evidence": new_evidence,
-            "search_step_index": step_index + len(batch_steps),
-            "search_round": search_round,
-            "last_search_timestamp": time.time(),
+            "aggregated_evidence": aggregated_evidence,
+            "evidence_cards": evidence_cards,
+            "evidence_list": aggregated_evidence,
+            "dynamic_trusted_domains": dynamic_trusted,
+            "source_assessment_notes": source_assessment_notes,
             "search_errors": search_errors,
             "trace_payload": trace_payload,
             "search_trace": trace,
-            "evidence_stats": evidence_stats,
-            "decision_history": updated_history,
-            "last_new_evidence_count": len(new_cards),
-            "dynamic_trusted_domains": dynamic_trusted,
-            "source_assessment_notes": source_assessment_notes,
+            "search_metadata": metadata,
         }
 
-    def _cluster_evidence_node(
-        self, state: ClaimVerificationState
-    ) -> Dict[str, Any]:
+    def _route_after_search(self, state: ClaimVerificationState) -> str:
+        """Choose next node after search based on depth configuration."""
+
+        depth = (state.get("depth") or "standard").lower()
+        if depth == "deep":
+            logger.bind(component="agent", thread_id=state["thread_id"]).info(
+                "Routing to cluster step for deep verification"
+            )
+            return "cluster"
+
+        logger.bind(component="agent", thread_id=state["thread_id"]).info(
+            "Routing directly to validation after search"
+        )
+        return "validate"
+
+    def _cluster_evidence_node(self, state: ClaimVerificationState) -> Dict[str, Any]:
         """
         [新节点] 对所有证据卡片按内容进行聚类。
         (此版本已更新，使用新 Prompt 并改进了数据提取)
@@ -379,7 +284,9 @@ class SearchNodesMixin:
             logger.bind(component="agent", thread_id=thread_id).info(
                 "No evidence cards found, skipping clustering."
             )
-            return {"evidence_clusters": {"category_map": {}, "category_descriptions": {}}}
+            return {
+                "evidence_clusters": {"category_map": {}, "category_descriptions": {}}
+            }
 
         logger.bind(component="agent", thread_id=thread_id).info(
             "📊 Clustering {} evidence cards...", len(evidence_cards)
@@ -418,7 +325,9 @@ class SearchNodesMixin:
             logger.bind(component="agent", thread_id=thread_id).warning(
                 "All evidence cards were filtered out due to low content quality."
             )
-            return {"evidence_clusters": {"category_map": {}, "category_descriptions": {}}}
+            return {
+                "evidence_clusters": {"category_map": {}, "category_descriptions": {}}
+            }
 
         raw_data_json_string = json.dumps(raw_data_list, ensure_ascii=False, indent=2)
 
@@ -465,7 +374,10 @@ JSON 内部格式如下：
 
             clusters = json.loads(clusters_json_str)
 
-            if "category_map" not in clusters or "category_descriptions" not in clusters:
+            if (
+                "category_map" not in clusters
+                or "category_descriptions" not in clusters
+            ):
                 raise ValueError("Missing 'category_map' or 'category_descriptions'")
 
             logger.bind(component="agent", thread_id=thread_id).info(
@@ -482,52 +394,3 @@ JSON 内部格式如下：
             clusters = {"category_map": {}, "category_descriptions": {}}
 
         return {"evidence_clusters": clusters}
-
-    def _evaluate_clusters_node(
-        self, state: ClaimVerificationState
-    ) -> Dict[str, Any]:
-        """
-        [新节点] 评估聚类结果，判断证据间是否存在冲突。
-        (此版本已修改，以适配新聚类节点的输出)
-        """
-        thread_id = state["thread_id"]
-        clusters = state.get("evidence_clusters")
-
-        if not clusters or not clusters.get("category_descriptions"):
-            logger.bind(component="agent", thread_id=thread_id).info(
-                "No cluster descriptions found, skipping cluster evaluation."
-            )
-            return {
-                "cluster_evaluation": {"summary": "No clusters to evaluate.", "conflict": False}
-            }
-
-        logger.bind(component="agent", thread_id=thread_id).info(
-            "Assessing evidence clusters..."
-        )
-
-        descriptions = clusters.get("category_descriptions", {})
-        num_categories = len(descriptions)
-
-        conflict = num_categories > 1
-
-        summary_lines = []
-        if num_categories == 0:
-            summary = "未能从证据中提取有效事实类别。"
-        elif num_categories == 1:
-            summary = "证据被聚类为 1 个一致的核心事实。"
-        else:
-            summary = f"警告：证据被聚类为 {num_categories} 个不同的核心事实，可能存在冲突。"
-
-        summary_lines.append(summary)
-
-        for fact_id, desc in descriptions.items():
-            summary_lines.append(f"- {fact_id}: {desc}")
-
-        final_summary = "\n".join(summary_lines)
-
-        logger.bind(component="agent", thread_id=thread_id).info(
-            "✓ Cluster evaluation complete (Conflict={}): {}", conflict, summary
-        )
-
-        return {"cluster_evaluation": {"summary": final_summary, "conflict": conflict}}
-

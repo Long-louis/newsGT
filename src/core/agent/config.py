@@ -41,10 +41,6 @@ class AgentServices:
 
     planner: Any
     searcher: Any
-    ranker: Any
-    decider: Any
-    guard: Any
     claim_initializer: Any
     search_planner: Any
     search_trace_cls: Type[SearchTrace]
-

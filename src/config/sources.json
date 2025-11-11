@@ -571,6 +571,51 @@
         "description": "欧洲联盟官方网站",
         "mean": 0.3,
         "variance": 0.3
+      },
+      {
+        "url": "fm.gov.om",
+        "name": "Oman Ministry of Foreign Affairs",
+        "categories": [
+          "official"
+        ],
+        "region": "oman",
+        "description": "阿曼外交部官方网站，提供官方信息"
+      },
+      {
+        "url": "english.shanghai.gov.cn",
+        "name": "上海市政府",
+        "categories": [
+          "official"
+        ],
+        "region": "china",
+        "description": "上海市政府官方网站，信息权威可靠"
+      },
+      {
+        "url": "federalreserve.gov",
+        "name": "Federal Reserve",
+        "categories": [
+          "official"
+        ],
+        "region": "usa",
+        "description": "美国联邦储备委员会的官方网站，提供权威的货币政策信息"
+      },
+      {
+        "url": "bis.org",
+        "name": "Bank for International Settlements",
+        "categories": [
+          "official"
+        ],
+        "region": "global",
+        "description": "国际清算银行的官方网站，提供全球金融和货币政策相关信息"
+      },
+      {
+        "url": "ungeneva.org",
+        "name": "United Nations Office at Geneva",
+        "categories": [
+          "official"
+        ],
+        "region": "global",
+        "description": "联合国日内瓦办事处的官方网站，信息权威可靠"
       }
     ]
   },
@@ -1236,6 +1281,33 @@
         ],
         "region": "china",
         "description": "财联社是中国知名的财经新闻媒体，报道内容可信度高。"
+      },
+      {
+        "url": "chinadaily.com.cn",
+        "name": "China Daily",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "china",
+        "description": "中国主流媒体，报道权威，可信度高"
+      },
+      {
+        "url": "avpress.com",
+        "name": "Antelope Valley Press",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "usa",
+        "description": "地方新闻媒体，报道内容较为可靠，可信度中等"
+      },
+      {
+        "url": "china.com",
+        "name": "中华网",
+        "categories": [
+          "mainstream"
+        ],
+        "region": "china",
+        "description": "中华网是中国知名的综合性门户网站，提供新闻和财经信息，可信度中等"
       }
     ]
   },
@@ -1527,6 +1599,15 @@
         "description": "中新社旗下新闻网站",
         "mean": 0.17,
         "variance": 0.3
+      },
+      {
+        "url": "avpress.com",
+        "name": "Antelope Valley Press",
+        "categories": [
+          "provincial_media"
+        ],
+        "region": "usa",
+        "description": "地方新闻媒体，报道内容较为可靠，可信度中等"
       }
     ]
   },
@@ -2098,6 +2179,15 @@
         ],
         "region": "china",
         "description": "证券之星是专注于股票和金融领域的专业媒体，提供相关信息的可信度较高"
+      },
+      {
+        "url": "fool.com",
+        "name": "The Motley Fool",
+        "categories": [
+          "specialized"
+        ],
+        "region": "usa",
+        "description": "专注于投资和财经领域，提供专业分析，可信度中等"
       }
     ]
   },

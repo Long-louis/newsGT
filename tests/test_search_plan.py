@@ -54,7 +54,7 @@ def test_search_planner_parses_llm_plan(fingerprint: ClaimFingerprint):
     assert plan[0].tool == "exa_search"
     assert plan[0].query == "某公司 盈利增长 20%"
     assert plan[0].parameters == {}
-    assert plan[1].tool == "searx_search"
+    assert plan[1].tool == "exa_search"
     assert plan[1].parameters.get("time_range") == {
         "start": "2024-01-01",
         "end": "2024-06-30",

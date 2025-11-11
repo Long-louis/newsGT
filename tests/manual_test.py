@@ -10,7 +10,7 @@ from src.core.agent import create_agent
 from tests.test_cases import ALL_TEST_CASES
 
 
-def test_single_case(agent, test_case):
+def run_single_case(agent, test_case):
     """Test a single case"""
     print(f"\n{'='*80}")
     print(f"Test Case: {test_case['id']}")
@@ -75,7 +75,7 @@ def main():
     if not choice:
         # Quick test with one case
         test_case = ALL_TEST_CASES[0]
-        test_single_case(agent, test_case)
+        run_single_case(agent, test_case)
         return
     
     if choice == "6":
@@ -99,9 +99,9 @@ def main():
     
     success_count = 0
     for test_case in test_cases:
-        if test_single_case(agent, test_case):
+        if run_single_case(agent, test_case):
             success_count += 1
-        
+
         if len(test_cases) > 1:
             input("\nPress Enter to continue to next test...")
     

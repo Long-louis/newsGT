@@ -15,8 +15,14 @@
 # @Desc    :
 from unittest import IsolatedAsyncioTestCase
 
+import pytest
+
 from proxy.proxy_ip_pool import create_ip_pool
 from proxy.types import IpInfoModel
+
+pytest.skip(
+    "requires external proxy provider credentials", allow_module_level=True
+)
 
 
 class TestIpPool(IsolatedAsyncioTestCase):

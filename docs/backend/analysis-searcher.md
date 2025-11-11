@@ -57,3 +57,4 @@
 
 This baseline captures the existing shape of `searcher.py` prior to modularisation and will guide upcoming smoke-test design and component extraction.
 
+

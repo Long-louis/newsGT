@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from langchain_openai import AzureChatOpenAI
 
 from src.config.settings import Settings, get_settings, setup_langsmith, setup_logging
 from src.core.claim_initializer import create_claim_initializer
-from src.core.decider import create_decider
-from src.core.guard import create_guard
 from src.core.planner import create_planner
-from src.core.ranker import create_ranker
 from src.core.search_plan import create_search_planner
 from src.core.searcher import SearchTrace, create_searcher
 
@@ -52,9 +49,6 @@ def create_agent() -> "FactCheckAgent":
             sources_config,
             enable_mindspider=settings.enable_mindspider,
         ),
-        ranker=create_ranker(llm, sources_config),
-        decider=create_decider(llm),
-        guard=create_guard(sources_config),
         claim_initializer=create_claim_initializer(llm),
         search_planner=create_search_planner(
             llm, enable_mindspider=settings.enable_mindspider
@@ -75,4 +69,3 @@ def create_agent() -> "FactCheckAgent":
     )
 
     return FactCheckAgent(config=config, dependencies=dependencies)
-

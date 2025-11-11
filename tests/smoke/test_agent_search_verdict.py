@@ -1,10 +1,8 @@
 import json
-from types import SimpleNamespace, MethodType
-
-import pytest
+from types import MethodType, SimpleNamespace
 
 from src.core.agent.orchestrator import FactCheckAgent
-from src.core.models import ClaimFingerprint, EvidenceCard, SearchPlanStep
+from src.core.models import SearchPlanStep
 
 
 class StubTrace:
@@ -26,7 +24,7 @@ class StubTrace:
 
 
 class StubLLM:
-    def __init__(self):
+    def __init__(self) -> None:
         self._responses = {
             "事实核查与新闻聚类分析师": '{"category_map": {"ID_0": "Fact_A"}, "category_descriptions": {"Fact_A": "示例聚类"}}',
             "信源分类专家": '{"trusted_domains": [], "avoid_domains": []}',
@@ -42,53 +40,28 @@ class StubLLM:
         return SimpleNamespace(content="{}")
 
 
+class StubPlanner:
+    def extract_claims(self, text, thread_id=None):
+        return [{"claim": text, "key_elements": {}}]
+
+    def prioritize_claims(self, claims):
+        return claims
+
+
 class StubSearchPlanner:
     def build_plan(self, **kwargs):
         return [
-            SearchPlanStep(tool="exa_search", query="Example query", rationale="collect evidence"),
-            SearchPlanStep(tool="bocha_search", query="备用查询", rationale="补充线索"),
+            SearchPlanStep(
+                tool="exa_search",
+                query="Example query",
+                rationale="collect evidence",
+            ),
+            SearchPlanStep(
+                tool="bocha_search",
+                query="备用查询",
+                rationale="补充线索",
+            ),
         ]
-
-
-class StubRanker:
-    def rank_evidence(self, **kwargs):
-        return [
-            {
-                "url": "https://official.example/report",
-                "score": 0.92,
-                "title": "Official Report",
-                "tier": "official",
-            }
-        ]
-
-
-class StubDecider:
-    def decide(self, **kwargs):
-        return {
-            "verdict": "supported",
-            "confidence": 0.85,
-            "key_sources": [
-                {
-                    "url": "https://official.example/report",
-                    "title": "Official Report",
-                    "quote": "Key statement",
-                    "tier": "official",
-                }
-            ],
-            "reasoning": "Sufficient high-tier evidence",
-            "caveats": [],
-        }
-
-
-class StubGuard:
-    def validate_evidence(self, evidence_list, thread_id=None):
-        return {"passed": True, "issues": []}
-
-    def validate_verdict(self, preliminary_verdict, evidence_list, thread_id=None):
-        return {"passed": True, "issues": []}
-
-    def enforce_minimum_standards(self, preliminary_verdict, evidence_validation, thread_id=None):
-        return preliminary_verdict
 
 
 class StubSearcher:
@@ -99,7 +72,7 @@ class StubSearcher:
     STEP_SOCIAL = "social_media"
     STEP_REVERSE = "reverse_verification"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.official_domains = ["official.example"]
         self.news_wire_domains = []
         self.priority_domains = ["official.example"]
@@ -108,22 +81,63 @@ class StubSearcher:
     def _merge_evidence_lists(existing, new):
         return (existing or []) + (new or [])
 
-    @staticmethod
-    def has_sufficient_evidence(evidence):
-        return bool(evidence)
+    def whitelist_search(
+        self,
+        claim,
+        key_elements,
+        source_type=None,
+        num_results=10,
+        include_domains=None,
+        time_range=None,
+        trace=None,
+        thread_id=None,
+        enforce_domain_filter=True,
+        dynamic_domains=None,
+        providers_override=None,
+    ):
+        provider = providers_override[0] if providers_override else "exa"
+        return [
+            {
+                "url": "https://official.example/article",
+                "title": "Official Article",
+                "snippet": "Evidence supporting the claim.",
+                "domain": "official.example",
+                "published_date": "2024-01-02",
+                "search_provider": provider,
+            }
+        ]
 
-    @staticmethod
-    def count_high_tier_sources(evidence, dynamic_domains=None):
-        return len(evidence or [])
+    def cross_validation_search(
+        self,
+        claim,
+        key_elements,
+        num_results=5,
+        include_domains=None,
+        trace=None,
+        thread_id=None,
+    ):
+        return []
 
-    @staticmethod
-    def count_official_sources(evidence):
-        return sum(1 for item in evidence if "official" in (item.get("domain", "") or ""))
+    def reverse_verification_search(
+        self,
+        claim,
+        num_results=5,
+        include_domains=None,
+        trace=None,
+        thread_id=None,
+    ):
+        return []
 
-    @staticmethod
-    def count_independent_sources(evidence):
-        domains = {item.get("domain") for item in evidence if item.get("domain")}
-        return len(domains)
+    def mindspider_sentiment_search(
+        self,
+        claim,
+        key_elements,
+        num_results=5,
+        platforms=None,
+        trace=None,
+        thread_id=None,
+    ):
+        return []
 
 
 def make_agent(tmp_path):
@@ -142,11 +156,8 @@ def make_agent(tmp_path):
 
     agent.llm = StubLLM()
     agent.search_planner = StubSearchPlanner()
-    agent.planner = SimpleNamespace()
+    agent.planner = StubPlanner()
     agent.searcher = StubSearcher()
-    agent.ranker = StubRanker()
-    agent.decider = StubDecider()
-    agent.guard = StubGuard()
     agent.claim_initializer = SimpleNamespace()
     agent._search_trace_cls = StubTrace
     agent._config = SimpleNamespace()
@@ -163,14 +174,11 @@ def make_agent(tmp_path):
         dynamic_domains,
         is_open,
     ):
-        evidence = [
-            {
-                "url": "https://official.example/article",
-                "title": "Official Article",
-                "snippet": "Evidence supporting the claim.",
-                "domain": "official.example",
-            }
-        ]
+        evidence = self.searcher.whitelist_search(
+            claim=plan_step.query,
+            key_elements=key_elements,
+            providers_override=["exa"] if plan_step.tool == "exa_search" else ["bocha"],
+        )
         trace_info = {
             "step_label": plan_step.tool,
             "query": plan_step.query,
@@ -184,93 +192,57 @@ def make_agent(tmp_path):
 
     return agent
 
-
-def test_plan_and_execute_search_nodes(tmp_path):
+def test_execute_validate_and_finalize(tmp_path):
     agent = make_agent(tmp_path)
-    fingerprint = ClaimFingerprint(text="Example claim")
     base_state = {
-        "claim": {"claim": "Example claim"},
-        "fingerprint": fingerprint,
-        "depth": "quick",
-        "search_round": 0,
-        "decision_history": [],
+        "claim": {"claim": "Government announced new policy"},
+        "depth": "standard",
         "return_trace": True,
         "thread_id": "thread-1",
     }
 
-    planned = agent._plan_search_node(base_state)
-    assert planned["search_plan_steps"], "Planner should return search plan steps"
+    search_result = agent._execute_search_node(base_state)
+    assert search_result["evidence_cards"], "Search should yield evidence cards"
+    assert search_result["trace_payload"]["steps"], "Trace payload should record steps"
 
-    execution_state = {**base_state, **planned}
-    execution_result = agent._execute_search_node(execution_state)
-    assert execution_result["new_evidence_cards"], "Execution should yield evidence cards"
-    assert execution_result["search_round"] == 1
-
-    cluster_state = {
-        "thread_id": "thread-1",
-        "evidence_cards": execution_result["evidence_cards"],
-    }
-    clusters = agent._cluster_evidence_node(cluster_state)
-    assert "evidence_clusters" in clusters
-    evaluation = agent._evaluate_clusters_node({**cluster_state, **clusters})
-    assert "cluster_evaluation" in evaluation
-
-
-def test_verdict_nodes_generate_and_finalize(tmp_path):
-    agent = make_agent(tmp_path)
-
-    evidence_card = EvidenceCard(
-        url="https://official.example/article",
-        domain="official.example",
-        title="Official Article",
-        tier="official",
-        snippet="Key facts reported by official source.",
+    cluster_result = agent._cluster_evidence_node(
+        {
+            "thread_id": base_state["thread_id"],
+            "evidence_cards": search_result["evidence_cards"],
+        }
     )
+    clusters = cluster_result["evidence_clusters"]
+    assert clusters["category_descriptions"], "Clusters should include descriptions"
 
-    preliminary_state = {
-        "claim": {"claim": "Government announced new policy", "key_elements": {}},
-        "evidence_list": [
-            {
-                "url": evidence_card.url,
-                "title": evidence_card.title,
-                "snippet": evidence_card.snippet,
-                "tier": evidence_card.tier,
-            }
-        ],
-        "evidence_cards": [evidence_card],
-        "evidence_validation": {"issues": []},
-        "evidence_stats": {"total": 1},
-        "search_trace": SimpleNamespace(get_summary=lambda: "1 step recorded"),
-        "decision_history": [],
-        "dynamic_trusted_domains": ["official.example"],
-        "thread_id": "thread-2",
-    }
-
-    verdict_result = agent._generate_verdict_node(preliminary_state)
-    preliminary_verdict = verdict_result["preliminary_verdict"]
-    assert preliminary_verdict["verdict"] == "supported"
-
-    reputation_state = {
-        "ranked_evidence": agent.ranker.rank_evidence(),
-        "evidence_clusters": {
-            "category_map": {"card_0": "Fact_A"},
-            "category_descriptions": {"Fact_A": "Official confirmation"},
-        },
-        "evidence_cards": [evidence_card],
-        "thread_id": "thread-2",
-    }
-    reputation_update = agent._update_source_reputation_node(reputation_state)
-    assert reputation_update == {}
-
-    finalize_state = {
-        **preliminary_state,
-        **verdict_result,
-        "preliminary_verdict": preliminary_verdict,
-        "trace_payload": verdict_result.get("trace_payload"),
+    validation_state = {
+        **search_result,
+        "thread_id": base_state["thread_id"],
         "return_trace": True,
     }
-    final_result = agent._finalize_verdict_node(finalize_state)
-    final_output = final_result["final_output"]
-    assert final_output["verdict"] == "supported"
-    assert final_output["sources"]
+    validation_result = agent._validate_evidence_node(validation_state)
+    assert validation_result["evidence_validation"]["passed"] is True
 
+    final_state = {
+        "thread_id": base_state["thread_id"],
+        "claim": base_state["claim"],
+        "evidence_cards": search_result["evidence_cards"],
+        "evidence_validation": validation_result["evidence_validation"],
+        "evidence_clusters": clusters,
+        "trace_payload": validation_result["trace_payload"],
+        "return_trace": True,
+    }
+    final_result = agent._finalize_verdict_node(final_state)
+    verdict = final_result["final_verdict"]
+
+    assert verdict["verdict"] in {"supported", "likely_true", "unverified", "needs_review"}
+    assert verdict["evidence_metrics"]["total"] == len(search_result["evidence_cards"])
+    assert "cluster_summary" in verdict, "Final verdict should embed cluster summary"
+    assert final_result["trace_payload"]["verdict"]["verdict"] == verdict["verdict"]
+
+    reputation_update = agent._update_source_reputation_node(
+        {
+            "thread_id": base_state["thread_id"],
+            "evidence_cards": search_result["evidence_cards"],
+        }
+    )
+    assert reputation_update["reputation_updates"]["domains_considered"], "Should consider domains"

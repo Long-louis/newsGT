@@ -3,24 +3,17 @@
 from __future__ import annotations
 
 import json
-import math
 import re
 import time
 import uuid
-from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Type
 from urllib.parse import urlparse
 
 import dateparser
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import StateGraph
 from loguru import logger
 
-from src.config.prompts import (
-    get_result_quality_evaluation_prompt,
-    get_source_assessment_prompt,
-    get_search_evaluation_prompt,
-    get_verdict_debate_prompt,
-)
+from src.config.prompts import get_source_assessment_prompt
 from src.core.models import ClaimFingerprint, EvidenceCard, SearchPlanStep
 from src.core.state import ClaimVerificationState
 
@@ -28,7 +21,6 @@ from .config import AgentConfig, AgentDependencies
 from .graph_builder import ClaimNodeHandlers, build_claim_graph
 from .nodes.initialization import initialize_claim, route_after_initialize
 from .nodes.search import SearchNodesMixin
-from .nodes.evaluation import EvaluationNodesMixin
 from .nodes.validation import ValidationNodesMixin
 from .nodes.verdict import VerdictNodesMixin
 
@@ -38,7 +30,6 @@ if TYPE_CHECKING:
 
 class FactCheckAgent(
     SearchNodesMixin,
-    EvaluationNodesMixin,
     ValidationNodesMixin,
     VerdictNodesMixin,
 ):
@@ -61,9 +52,6 @@ class FactCheckAgent(
         services = dependencies.services
         self.planner = services.planner
         self.searcher = services.searcher
-        self.ranker = services.ranker
-        self.decider = services.decider
-        self.guard = services.guard
         self.claim_initializer = services.claim_initializer
         self.search_planner = services.search_planner
         self._search_trace_cls: Type = services.search_trace_cls
@@ -76,16 +64,11 @@ class FactCheckAgent(
         return ClaimNodeHandlers(
             initialize_claim=lambda state: initialize_claim(self, state),
             route_after_initialize=lambda state: route_after_initialize(self, state),
-            plan_search=self._plan_search_node,
             execute_search=self._execute_search_node,
-            evaluate_results=self._evaluate_results_node,
-            route_after_evaluate=self._route_after_evaluate,
-            finalize_search=self._finalize_search_node,
+            route_after_search=self._route_after_search,
             cluster_evidence=self._cluster_evidence_node,
-            evaluate_clusters=self._evaluate_clusters_node,
             validate_evidence=self._validate_evidence_node,
             route_after_validation=self._route_after_validation,
-            generate_verdict=self._generate_verdict_node,
             update_source_reputation=self._update_source_reputation_node,
             finalize_verdict=self._finalize_verdict_node,
         )
@@ -210,6 +193,9 @@ class FactCheckAgent(
         final_state = self.claim_graph.invoke(initial_state)
         claim_text = claim_info["claim"]
         final_verdict = final_state.get("final_verdict", {})
+        verdict_metrics = final_state.get("verdict_metrics") or final_verdict.get(
+            "evidence_metrics", {}
+        )
 
         result = {
             "claim": claim_text,
@@ -221,12 +207,20 @@ class FactCheckAgent(
             "caveats": final_verdict.get("caveats", []),
         }
 
+        if verdict_metrics:
+            result["evidence_metrics"] = verdict_metrics
+
+        cluster_summary = final_verdict.get("cluster_summary")
+        if cluster_summary:
+            result["cluster_summary"] = cluster_summary
+
         if return_trace and final_state.get("trace_payload"):
             trace_payload = final_state["trace_payload"]
             result["search_trace"] = {
                 "steps": trace_payload.get("steps", []),
                 "evidence_validation": trace_payload.get("evidence_validation"),
                 "verdict_validation": trace_payload.get("verdict_validation"),
+                "cluster_summary": trace_payload.get("cluster_summary"),
             }
 
         return result
@@ -268,14 +262,20 @@ class FactCheckAgent(
         if plan_step.tool == "exa_search" and base_text:
             if any(self._contains_cjk(part) for part in components):
                 translated = self._get_query_translation(
-                    claim_info, base_text, target_language="English", thread_id=thread_id
+                    claim_info,
+                    base_text,
+                    target_language="English",
+                    thread_id=thread_id,
                 )
                 if translated:
                     components.append(translated)
         elif plan_step.tool == "bocha_search" and base_text:
             if not any(self._contains_cjk(part) for part in components):
                 translated = self._get_query_translation(
-                    claim_info, base_text, target_language="Chinese", thread_id=thread_id
+                    claim_info,
+                    base_text,
+                    target_language="Chinese",
+                    thread_id=thread_id,
                 )
                 if translated:
                     components.append(translated)
@@ -311,7 +311,9 @@ class FactCheckAgent(
             search_query,
             include_domains,
             time_range,
-            "open" if plan_step.tool == "exa_search" and is_open_search else "whitelist",
+            "open"
+            if plan_step.tool == "exa_search" and is_open_search
+            else "whitelist",
         )
 
         try:
@@ -532,12 +534,12 @@ class FactCheckAgent(
         if not value:
             return None
         items = value if isinstance(value, list) else [value]
-        domains = [item.strip() for item in items if isinstance(item, str) and item.strip()]
+        domains = [
+            item.strip() for item in items if isinstance(item, str) and item.strip()
+        ]
         return domains or None
 
-    def _clean_time_range(
-        self, value: Any
-    ) -> Optional[Dict[str, Optional[str]]]:
+    def _clean_time_range(self, value: Any) -> Optional[Dict[str, Optional[str]]]:
         if not isinstance(value, dict):
             return None
 
@@ -608,7 +610,7 @@ class FactCheckAgent(
         try:
             response = llm.invoke(prompt)
             content = getattr(response, "content", "").strip()
-            
+
             logger.bind(component="agent", thread_id=thread_id).debug(
                 "🤖 信源评估模型返回 (length={}):\n{}",
                 len(content),
@@ -716,7 +718,9 @@ class FactCheckAgent(
 
         return saved_domains
 
-    def _parse_source_assessment_response(self, content: str, thread_id: Optional[str] = None) -> Dict[str, Any]:
+    def _parse_source_assessment_response(
+        self, content: str, thread_id: Optional[str] = None
+    ) -> Dict[str, Any]:
         if not content:
             return {}
 
@@ -782,22 +786,29 @@ class FactCheckAgent(
             "avoid_domains": avoid_entries,
         }
 
-        trusted_summary = ", ".join(
-            f"{entry['domain']}->{entry.get('category', 'unknown')}"
-            for entry in trusted_entries[:5]
-        ) or "无"
-        avoid_summary = ", ".join(
-            entry["domain"] for entry in avoid_entries[:5]
-        ) or "无"
-        
+        trusted_summary = (
+            ", ".join(
+                f"{entry['domain']}->{entry.get('category', 'unknown')}"
+                for entry in trusted_entries[:5]
+            )
+            or "无"
+        )
+        avoid_summary = (
+            ", ".join(entry["domain"] for entry in avoid_entries[:5]) or "无"
+        )
+
         logger.bind(component="agent", thread_id=thread_id or "na").debug(
             "📊 信源评估解析详情: trusted_count={}, avoid_count={}, trusted_details={}, avoid_details={}",
             len(trusted_entries),
             len(avoid_entries),
-            json.dumps(trusted_entries[:10], ensure_ascii=False, indent=2) if trusted_entries else "[]",
-            json.dumps(avoid_entries[:10], ensure_ascii=False, indent=2) if avoid_entries else "[]",
+            json.dumps(trusted_entries[:10], ensure_ascii=False, indent=2)
+            if trusted_entries
+            else "[]",
+            json.dumps(avoid_entries[:10], ensure_ascii=False, indent=2)
+            if avoid_entries
+            else "[]",
         )
-        
+
         logger.bind(component="agent", thread_id=thread_id or "na").info(
             "🧾 信源评估判定: trusted={} avoid={}",
             trusted_summary,
@@ -888,9 +899,7 @@ class FactCheckAgent(
             return "priority"
         return "other"
 
-    def _compute_evidence_metrics(
-        self, cards: List[EvidenceCard]
-    ) -> Dict[str, Any]:
+    def _compute_evidence_metrics(self, cards: List[EvidenceCard]) -> Dict[str, Any]:
         if not cards:
             return {
                 "total": 0,
@@ -906,7 +915,8 @@ class FactCheckAgent(
         independent_domains = {
             card.domain
             for card in cards
-            if card.domain and (card.tier or "") in {"official", "news_wire", "dynamic_high"}
+            if card.domain
+            and (card.tier or "") in {"official", "news_wire", "dynamic_high"}
         }
         return {
             "total": total,
@@ -915,29 +925,6 @@ class FactCheckAgent(
             "independent_sources": len(independent_domains),
             "dynamic_high_count": dynamic_high,
         }
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     def _invoke_search_step(
         self,
@@ -1044,51 +1031,50 @@ class FactCheckAgent(
         }
         return mapping.get(step_name, step_name)
 
-
-
-    
     def _calculate_overall_credibility(self, results: List[Dict[str, Any]]) -> float:
         """Calculate overall credibility score"""
         if not results:
             return 0.0
-        
+
         # Weight by verdict type
         verdict_weights = {
             "supported": 1.0,
             "unverified": 0.5,
             "disputed": 0.3,
-            "contradicted": 0.0
+            "contradicted": 0.0,
         }
-        
+
         total_score = 0.0
         for result in results:
             verdict = result.get("verdict", "unverified")
             confidence = result.get("confidence", 0)
-            
+
             # Score = verdict_weight * confidence
             score = verdict_weights.get(verdict, 0.5) * confidence
             total_score += score
-        
+
         # Average score
         overall = total_score / len(results)
         return round(overall, 2)
-    
+
     def _aggregate_traces(self, results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Aggregate search traces from all claims"""
         traces = []
         for i, result in enumerate(results, 1):
             if "search_trace" in result:
-                traces.append({
-                    "claim_index": i,
-                    "claim": result["claim"][:80],
-                    "trace": result["search_trace"]
-                })
+                traces.append(
+                    {
+                        "claim_index": i,
+                        "claim": result["claim"][:80],
+                        "trace": result["search_trace"],
+                    }
+                )
         return traces
-    
+
     def _generate_request_id(self) -> str:
         """Generate unique request ID."""
         return str(uuid.uuid4())
-    
+
     def save_source_scores(self) -> bool:
         """
         [已修正] 将内存中【整个】被修改的 sources_config 持久化保存回 sources.json 文件。

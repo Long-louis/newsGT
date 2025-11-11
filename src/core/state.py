@@ -92,8 +92,6 @@ class ClaimVerificationState(TypedDict, total=False):
     final_verdict: Dict[str, Any]
     verdict_metrics: Dict[str, Any]
 
-    # new 
+    # new
     evidence_clusters: Optional[Dict[str, Any]]
     cluster_evaluation: Optional[Dict[str, Any]]
-
-

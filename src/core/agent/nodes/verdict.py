@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import time
+from collections import Counter
 from typing import Any, Dict, List, Optional
 
 from loguru import logger
@@ -192,7 +192,9 @@ class VerdictNodesMixin:
         counts = Counter(category_map.values())
         categories: List[Dict[str, Any]] = []
         for category_id, description in descriptions.items():
-            mapped_ids = [input_id for input_id, cid in category_map.items() if cid == category_id]
+            mapped_ids = [
+                input_id for input_id, cid in category_map.items() if cid == category_id
+            ]
             sample_sources: List[Dict[str, Any]] = []
             for input_id in mapped_ids[:3]:
                 try:
@@ -338,7 +340,9 @@ class VerdictNodesMixin:
             float(final_verdict.get("confidence", 0.0)),
             metrics.get("total", 0),
             validation_passed,
-            (cluster_summary or {}).get("total_categories", 0) if cluster_summary else 0,
+            (cluster_summary or {}).get("total_categories", 0)
+            if cluster_summary
+            else 0,
         )
 
         return {

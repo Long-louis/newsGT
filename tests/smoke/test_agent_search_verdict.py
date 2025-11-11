@@ -152,7 +152,9 @@ def make_agent(tmp_path):
     sources_path = tmp_path / "sources.json"
     sources_path.write_text(json.dumps(agent.sources_config), encoding="utf-8")
     agent.sources_config_path = str(sources_path)
-    agent._source_repository = SimpleNamespace(path=sources_path, save=lambda config: None)
+    agent._source_repository = SimpleNamespace(
+        path=sources_path, save=lambda config: None
+    )
 
     agent.llm = StubLLM()
     agent.search_planner = StubSearchPlanner()
@@ -187,10 +189,13 @@ def make_agent(tmp_path):
         return evidence, trace_info
 
     agent._run_planned_step = MethodType(stub_run_planned_step, agent)
-    agent._assess_open_search_results = MethodType(lambda self, *args, **kwargs: {}, agent)
+    agent._assess_open_search_results = MethodType(
+        lambda self, *args, **kwargs: {}, agent
+    )
     agent._integrate_trusted_domains = MethodType(lambda self, entries: [], agent)
 
     return agent
+
 
 def test_execute_validate_and_finalize(tmp_path):
     agent = make_agent(tmp_path)
@@ -234,7 +239,12 @@ def test_execute_validate_and_finalize(tmp_path):
     final_result = agent._finalize_verdict_node(final_state)
     verdict = final_result["final_verdict"]
 
-    assert verdict["verdict"] in {"supported", "likely_true", "unverified", "needs_review"}
+    assert verdict["verdict"] in {
+        "supported",
+        "likely_true",
+        "unverified",
+        "needs_review",
+    }
     assert verdict["evidence_metrics"]["total"] == len(search_result["evidence_cards"])
     assert "cluster_summary" in verdict, "Final verdict should embed cluster summary"
     assert final_result["trace_payload"]["verdict"]["verdict"] == verdict["verdict"]
@@ -245,4 +255,6 @@ def test_execute_validate_and_finalize(tmp_path):
             "evidence_cards": search_result["evidence_cards"],
         }
     )
-    assert reputation_update["reputation_updates"]["domains_considered"], "Should consider domains"
+    assert reputation_update["reputation_updates"]["domains_considered"], (
+        "Should consider domains"
+    )
